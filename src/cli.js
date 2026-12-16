@@ -16,6 +16,7 @@ import { createGame } from './game/engine.js';
 import { JsonStore } from './game/storage.js';
 import { createDownloader } from './features/downloader.js';
 import { findFfmpeg } from './features/ffmpeg.js';
+import { clientFromConfig } from './features/ai.js';
 
 const asIndex = process.argv.indexOf('--as');
 const user = asIndex > -1 ? process.argv[asIndex + 1] : 'you';
@@ -26,6 +27,9 @@ const bot = createBot({
   game: createGame({ store, prefixes: config.prefixes }),
   downloader: dl.enabled ? createDownloader({ ...dl }) : null,
   stickers: st.enabled ? { ffmpeg: () => findFfmpeg(dl.ffmpegPath), ...st } : null,
+  ai: config.ai.enabled
+    ? { ...config.ai, client: clientFromConfig(config.ai), ffmpeg: () => findFfmpeg(dl.ffmpegPath) }
+    : null,
   prefixes: config.prefixes,
   mediaOptions: dl,
 });
@@ -82,7 +86,7 @@ rl.on('line', (line) => {
       }
       const mentions = (text.match(/@(\S+)/g) || []).map((m) => m.slice(1));
       const attachments = { self: files[0] || null, quoted: files[1] || null };
-      await bot.handle({ userId: user, userName: user, text, mentions, attachments }, send);
+      await bot.handle({ userId: user, userName: user, chatId: 'terminal', text, mentions, attachments }, send);
     })
     .catch((err) => console.error(err.message))
     .finally(() => rl.prompt());

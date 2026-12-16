@@ -9,3 +9,5 @@ bin/
 cookies.txt
 # Files saved by "npm run play"
 downloads/
+# Anthropic API key for AI chat: private, never commit
+anthropic-key.txt

@@ -6,6 +6,7 @@ A WhatsApp bot built on [Baileys](https://github.com/WhiskeySockets/Baileys) wit
   bosses to unlock new areas, duel each other and climb the leaderboard.
 - **A downloader** for YouTube (video or audio), Instagram reels, TikTok and many other sites.
 - **A sticker maker**, including WhatsApp's new **stickers with sound** 🔊.
+- **AI chat** with Claude: ask anything, ask about photos, and it remembers the conversation.
 
 ```
 rpg hunt
@@ -113,6 +114,38 @@ Keep `cookies.txt` private: it logs in as that account. It is already in `.gitig
 
 Only download content you have the right to use. To turn downloads off, set `downloads.enabled: false`.
 
+## AI chat
+
+| How | What happens |
+|---|---|
+| `ai <question>` (or `ask`) | Claude answers, and remembers the conversation |
+| `ai <question>` on a photo | Send a photo with that caption, or reply to a photo or sticker, to ask about it |
+| Reply to a 🤖 answer | Keeps the conversation going, no command needed |
+| @mention the bot in a group | Asks the AI (turn off with `answerMentions`) |
+| `aireset` | Forget the conversation and start over |
+
+Each person has their own conversation in each chat. It starts fresh after 40 messages or an hour of silence.
+
+**Setting it up.** AI chat uses Claude through Anthropic's API, which is paid per use:
+
+1. Create an account at [console.anthropic.com](https://console.anthropic.com), add credit, and create an **API key**.
+2. Make a file named `anthropic-key.txt` in the bot's main folder (next to `package.json`) containing only the key.
+   On a panel, use **Files → New File**. You can also set the `ANTHROPIC_API_KEY` environment variable instead.
+3. Restart the bot.
+
+Keep the key private: anyone with it can spend your credit. `anthropic-key.txt` is already in `.gitignore`.
+
+**Settings** are in the `ai` section of `src/config.js`:
+
+- `model`: which Claude answers. Default `claude-opus-5-5`. `claude-sonnet-5-5` and `claude-haiku-5-5` are cheaper.
+- `effort`: how hard it thinks. `low` is quick and fine for chat.
+- `dailyLimit`: questions per person per day (default 50). This protects your bill.
+- `chatInPrivate`: set to `true` to reply to every message in private chats, no `!ai` needed.
+- `answerMentions`: answer when someone @mentions the bot in a group.
+
+If Claude declines a question for safety reasons, Anthropic automatically retries it on a suitable backup
+model (the `fallbacks: "default"` setting). If that declines too, the bot says it can't help.
+
 ## Stickers
 
 | Command | What it does |
@@ -149,7 +182,7 @@ HP slowly regenerates over time (2% per minute).
 
 ## Customising
 
-- **`src/config.js`**: command prefixes, pairing number, download limits, sticker pack name, the save file location,
+- **`src/config.js`**: command prefixes, pairing number, AI settings, download limits, sticker pack name, the save file location,
   which chats the bot answers in, and whether the bot's own number can play.
 - **`src/game/data.js`**: all monsters, bosses, areas, items, prices, recipes and cooldowns.
   Change numbers or add new ones here. No other code changes needed.
@@ -182,6 +215,7 @@ src/
   cli.js          Terminal version for testing
   config.js       Settings
   features/
+    ai.js         AI chat with Claude
     downloader.js yt-dlp setup and downloading
     media.js      Download commands (yt, ytmp3, play, ig, tt, dl)
     stickers.js   Sticker commands (sticker, sa, toimg, take)

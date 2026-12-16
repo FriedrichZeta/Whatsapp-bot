@@ -17,6 +17,7 @@ import { createGame } from './game/engine.js';
 import { JsonStore } from './game/storage.js';
 import { createDownloader } from './features/downloader.js';
 import { findFfmpeg } from './features/ffmpeg.js';
+import { AI_MARK, clientFromConfig } from './features/ai.js';
 
 const logger = pino({ level: process.env.LOG_LEVEL || 'silent' });
 const game = createGame({ store: new JsonStore(config.dataFile), prefixes: config.prefixes });
@@ -26,11 +27,25 @@ const downloader = dl.enabled
   ? createDownloader({ maxMB: dl.maxMB, cookiesFile: dl.cookiesFile, ytDlpPath: dl.ytDlpPath, ffmpegPath: dl.ffmpegPath })
   : null;
 const st = config.stickers;
+const ai = config.ai;
+const aiClient = ai.enabled ? clientFromConfig(ai) : null;
+if (ai.enabled && !aiClient) console.log('⚠️ AI chat has no API key yet: add anthropic-key.txt (see README).');
 const bot = createBot({
   game,
   downloader,
   stickers: st.enabled
     ? { ffmpeg: () => findFfmpeg(dl.ffmpegPath), packName: st.packName, maxSeconds: st.maxSeconds }
+    : null,
+  ai: ai.enabled
+    ? {
+      client: aiClient,
+      model: ai.model,
+      effort: ai.effort,
+      dailyLimit: ai.dailyLimit,
+      maxMessages: ai.maxMessages,
+      idleMinutes: ai.idleMinutes,
+      ffmpeg: () => findFfmpeg(dl.ffmpegPath),
+    }
     : null,
   prefixes: config.prefixes,
   mediaOptions: { maxVideoMB: dl.maxVideoMB, maxConcurrent: dl.maxConcurrent, maxSongMinutes: dl.maxSongMinutes },
@@ -118,7 +133,7 @@ async function start() {
       }
     }
     if (connection === 'open') {
-      console.log(`✅ Connected as ${sock.user?.id}. The RPG bot is running.`);
+      console.log(`✅ Connected as ${sock.user?.id}. The bot is running.`);
     }
     if (connection === 'close') {
       const code = lastDisconnect?.error?.output?.statusCode;
@@ -162,11 +177,29 @@ async function start() {
     if (config.allowedChats.length && !config.allowedChats.includes(chat)) return;
 
     const content = contentOf(msg.message);
-    const text = textOf(content).trim();
-    // Only look at messages that start with a command prefix; normal chat is ignored.
-    if (!config.prefixes.some((p) => text.toLowerCase().startsWith(p))) return;
-
+    let text = textOf(content).trim();
+    const ctx = contextOf(content);
+    const quotedContent = contentOf(ctx?.quotedMessage);
     const isGroup = chat.endsWith('@g.us');
+
+    // Messages without a command prefix are ignored, except a few ways of talking to the AI.
+    if (!config.prefixes.some((p) => text.toLowerCase().startsWith(p))) {
+      const asAi = (question) => `${config.prefixes[0]}ai ${question}`;
+      const botIds = new Set([sock.user?.id, sock.user?.lid].filter(Boolean).map((j) => jidNormalizedUser(j)));
+      const fromBot = ctx?.participant && botIds.has(jidNormalizedUser(ctx.participant));
+      const mentionsBot = (ctx?.mentionedJid || []).some((j) => botIds.has(jidNormalizedUser(j)));
+      if (!ai.enabled || !text) return;
+      if (fromBot && textOf(quotedContent).startsWith(AI_MARK)) {
+        text = asAi(text); // a reply to one of the AI's answers continues the conversation
+      } else if (isGroup && ai.answerMentions && mentionsBot) {
+        text = asAi(text.replace(/@\d+/g, '').trim());
+      } else if (!isGroup && ai.chatInPrivate && !msg.key.fromMe) {
+        text = asAi(text);
+      } else {
+        return;
+      }
+    }
+
     const userId = msg.key.fromMe
       ? jidNormalizedUser(sock.user.id)
       : isGroup
@@ -174,7 +207,6 @@ async function start() {
         : await playerId(chat, msg.key.remoteJidAlt);
     if (!userId) return;
 
-    const ctx = contextOf(content);
     const mentions = await Promise.all((ctx?.mentionedJid || []).map((m) => playerId(m)));
 
     const now = Date.now();
@@ -182,7 +214,6 @@ async function start() {
     lastCommandAt.set(userId, now);
 
     const fetchMedia = (m) => () => downloadMediaMessage(m, 'buffer', {}, { logger, reuploadRequest: sock.updateMediaMessage });
-    const quotedContent = contentOf(ctx?.quotedMessage);
     const quotedMsg = quotedContent && {
       key: { remoteJid: chat, id: ctx.stanzaId, participant: ctx.participant, fromMe: false },
       message: quotedContent,
@@ -193,8 +224,18 @@ async function start() {
     };
 
     const send = (reply) => sock.sendMessage(chat, toWhatsApp(reply), { quoted: msg });
+    const typing = () => sock.sendPresenceUpdate('composing', chat).catch(() => {});
     await bot.handle(
-      { userId, userName: msg.pushName || undefined, text, mentions: mentions.filter(Boolean), attachments },
+      {
+        userId,
+        userName: msg.pushName || undefined,
+        chatId: chat,
+        isGroup,
+        text,
+        mentions: mentions.filter(Boolean),
+        attachments,
+        typing,
+      },
       send,
     );
   }

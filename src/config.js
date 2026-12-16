@@ -44,6 +44,30 @@ export const config = {
     maxSeconds: 8,
   },
 
+  // ---------- AI chat (Claude by Anthropic) ----------
+  ai: {
+    enabled: true,
+    // Your Anthropic API key. Get one at https://console.anthropic.com → API keys.
+    // Easiest: put the key alone in a file called anthropic-key.txt in the bot's main folder
+    // (it is git-ignored). Or set the ANTHROPIC_API_KEY environment variable.
+    // Avoid pasting the key here if you share or upload this file anywhere.
+    apiKey: process.env.ANTHROPIC_API_KEY || '',
+    keyFile: 'anthropic-key.txt',
+    // Which Claude model answers. Other options include 'claude-sonnet-5-5' and 'claude-haiku-5-5'.
+    model: 'claude-opus-5-5',
+    // How hard it thinks before answering: 'low' is quick and fine for chat; 'medium' or 'high' for harder questions.
+    effort: 'low',
+    // Questions each person may ask per day (protects your API bill). 0 = unlimited.
+    dailyLimit: 50,
+    // Start a fresh conversation after this many messages, or after this many idle minutes.
+    maxMessages: 40,
+    idleMinutes: 60,
+    // Reply with AI to every normal message in private chats (no ! needed). Each reply costs API credit.
+    chatInPrivate: false,
+    // In groups, answer when someone @mentions the bot.
+    answerMentions: true,
+  },
+
   // Let the bot's own number play too (messages you send from the bot's phone).
   allowSelf: true,
 

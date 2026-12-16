@@ -13,6 +13,7 @@
     "node": ">=20"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.21.0",
     "baileys": "^7.2.3",
     "node-webpmux": "^3.2.1",
     "pino": "^9.6.0",

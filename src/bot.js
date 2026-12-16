@@ -1,6 +1,7 @@
 // Routes each command to the right feature: downloads, stickers or the RPG game.
 import { createMediaCommands } from './features/media.js';
 import { createStickerCommands } from './features/stickers.js';
+import { createAiChat } from './features/ai.js';
 
 const HELP = new Set(['help', 'h', 'commands', 'menu']);
 
@@ -19,14 +20,16 @@ export function parseCommand(text, prefixes) {
  * @param {{handle: Function}} opts.game
  * @param {{download: Function}} [opts.downloader] leave out to turn downloads off
  * @param {{ffmpeg: () => Promise<string|null>, packName?: string}} [opts.stickers] leave out to turn stickers off
+ * @param {object} [opts.ai] options for createAiChat; leave out to turn AI chat off
  * @param {string[]} opts.prefixes
  */
-export function createBot({ game, downloader, stickers, prefixes, mediaOptions = {} }) {
+export function createBot({ game, downloader, stickers, ai, prefixes, mediaOptions = {} }) {
   const media = downloader ? createMediaCommands({ downloader, ...mediaOptions }) : null;
   const stickerCmds = stickers ? createStickerCommands(stickers) : null;
+  const aiChat = ai ? createAiChat(ai) : null;
 
   /**
-   * @param {{userId, userName, text, mentions, attachments?}} msg
+   * @param {{userId, userName, chatId?, isGroup?, text, mentions, attachments?, typing?}} msg
    * @param {(reply: object) => Promise<void>} send
    * @returns {Promise<boolean>} whether the message was a command
    */
@@ -38,6 +41,10 @@ export function createBot({ game, downloader, stickers, prefixes, mediaOptions =
       await media.run(cmd.name, cmd.rest, msg.userId, send, cmd.prefix);
       return true;
     }
+    if (aiChat?.has(cmd.name)) {
+      await aiChat.run(cmd.name, cmd.rest, msg, send);
+      return true;
+    }
     if (stickerCmds?.has(cmd.name)) {
       await stickerCmds.run(cmd.name, cmd.rest, msg, send, cmd.prefix);
       return true;
@@ -47,6 +54,7 @@ export function createBot({ game, downloader, stickers, prefixes, mediaOptions =
     if (!reply) return false;
     let text = reply.text;
     if (HELP.has(cmd.name)) {
+      if (aiChat) text += `\n\n${aiChat.helpText(cmd.prefix)}`;
       if (stickerCmds) text += `\n\n${stickerCmds.helpText(cmd.prefix)}`;
       if (media) text += `\n\n${media.helpText(cmd.prefix)}`;
     }

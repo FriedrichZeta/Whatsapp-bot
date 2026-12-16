@@ -31,8 +31,8 @@ export const num = (n) => n.toLocaleString('en-US');
 /** Turns "Iron Sword", "iron_sword" or "potions" into an item id, or null. */
 export function findItem(query) {
   if (!query) return null;
-  const q = query.toLowerCase().trim().replace(/[\s-]+/g, '_');
-  for (const candidate of [q, q.replace(/s$/, ''), q.replace(/es$/, '')]) {
+  const q = query.toLowerCase().trim().replace(/[\s-]+/g, '_').replace(/_?chests?$/, '_box').replace(/^_/, '');
+  for (const candidate of [q, q.replace(/s$/, ''), q.replace(/es$/, ''), `${q}_box`]) {
     if (ITEMS[candidate]) return candidate;
   }
   return null;

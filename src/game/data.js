@@ -14,6 +14,10 @@ export const COOLDOWNS = {
   duel: 10 * MINUTE,
   dungeonLoss: 30 * MINUTE,
   dungeonRematch: DAY,
+  raidAttack: 2 * MINUTE,
+  raidKnockout: 10 * MINUTE,
+  raidSpawn: HOUR, // per chat, after a raid ends
+  raidLength: 20 * MINUTE,
 };
 
 // Each area has normal monsters, a material they drop, and a dungeon boss.
@@ -86,10 +90,17 @@ export const AREAS = [
   },
 ];
 
-// type: material | consumable | weapon | armor
+// type: material | consumable | box | special | weapon | armor
 // buy: price in the shop (omit = not sold). sell: what the shop pays (omit = can't sell).
 export const ITEMS = {
   potion: { name: 'Potion', emoji: '🧪', type: 'consumable', buy: 25, desc: 'Restores all HP' },
+  xp_scroll: { name: 'XP Scroll', emoji: '📜', type: 'consumable', buy: 600, desc: 'Double XP for 30 minutes', buff: { stat: 'xp', minutes: 30 } },
+  lucky_clover: { name: 'Lucky Clover', emoji: '🍀', type: 'consumable', buy: 500, desc: 'Double loot luck for 30 minutes', buff: { stat: 'luck', minutes: 30 } },
+
+  common_box: { name: 'Common Chest', emoji: '📦', type: 'box', buy: 200, desc: 'Coins, potions and materials' },
+  rare_box: { name: 'Rare Chest', emoji: '🎁', type: 'box', desc: 'Better loot, maybe a pet egg' },
+  epic_box: { name: 'Epic Chest', emoji: '💠', type: 'box', desc: 'Lots of loot and a good chance of a pet egg' },
+  pet_egg: { name: 'Pet Egg', emoji: '🥚', type: 'special', buy: 3000, desc: 'Hatch it into a random pet' },
 
   wood: { name: 'Wood', emoji: '🪵', type: 'material', buy: 6, sell: 2 },
   fish: { name: 'Fish', emoji: '🐟', type: 'material', sell: 4 },
@@ -126,3 +137,82 @@ export const WORK = {
 
 export const PLAYER_BASE = { hp: 100, atk: 5, def: 2 };
 export const PER_LEVEL = { hp: 15, atk: 2, def: 1 };
+
+// ---------- classes (chosen at CLASS_LEVEL with `class`) ----------
+// Bonuses are fractions: atk 0.25 = +25% attack. crit = chance of a double-damage hit.
+// lifesteal = share of damage dealt that heals you. luck = better loot chances.
+export const CLASS_LEVEL = 5;
+export const CLASS_CHANGE_COST = 2000;
+export const CLASSES = {
+  warrior: { name: 'Warrior', emoji: '🛡️', desc: '+20% HP and +15% defense', bonus: { hp: 0.2, def: 0.15 } },
+  mage: { name: 'Mage', emoji: '🔮', desc: '+25% attack', bonus: { atk: 0.25 } },
+  rogue: { name: 'Rogue', emoji: '🗡️', desc: '20% chance to hit for double damage, +15% coins', bonus: { crit: 0.2, coins: 0.15 } },
+  cleric: { name: 'Cleric', emoji: '✨', desc: 'Heals 20% of the damage you deal, +10% XP', bonus: { lifesteal: 0.2, xp: 0.1 } },
+  ranger: { name: 'Ranger', emoji: '🏹', desc: '+10% attack and +30% loot luck', bonus: { atk: 0.1, luck: 0.3 } },
+};
+
+// ---------- pets (hatched from eggs) ----------
+// stat: what the pet boosts ('all' = attack, defense and HP). Bonus = base + perLevel × (level - 1).
+export const PET_RARITY = {
+  common: { weight: 60, emoji: '⚪' },
+  rare: { weight: 28, emoji: '🔵' },
+  epic: { weight: 10, emoji: '🟣' },
+  legendary: { weight: 2, emoji: '🟡' },
+};
+export const PETS = {
+  dog: { name: 'Dog', emoji: '🐶', rarity: 'common', stat: 'atk', base: 0.03, perLevel: 0.01 },
+  cat: { name: 'Cat', emoji: '🐱', rarity: 'common', stat: 'coins', base: 0.05, perLevel: 0.015 },
+  rabbit: { name: 'Rabbit', emoji: '🐰', rarity: 'common', stat: 'hp', base: 0.04, perLevel: 0.01 },
+  owl: { name: 'Owl', emoji: '🦉', rarity: 'rare', stat: 'xp', base: 0.06, perLevel: 0.015 },
+  turtle: { name: 'Turtle', emoji: '🐢', rarity: 'rare', stat: 'def', base: 0.05, perLevel: 0.015 },
+  fox: { name: 'Fox', emoji: '🦊', rarity: 'rare', stat: 'luck', base: 0.1, perLevel: 0.02 },
+  lion: { name: 'Lion', emoji: '🦁', rarity: 'epic', stat: 'atk', base: 0.08, perLevel: 0.02 },
+  unicorn: { name: 'Unicorn', emoji: '🦄', rarity: 'epic', stat: 'xp', base: 0.12, perLevel: 0.025 },
+  dragon: { name: 'Dragon', emoji: '🐉', rarity: 'legendary', stat: 'all', base: 0.06, perLevel: 0.015 },
+  phoenix: { name: 'Phoenix', emoji: '🐦‍🔥', rarity: 'legendary', stat: 'luck', base: 0.3, perLevel: 0.04 },
+};
+export const PET_MAX_LEVEL = 10;
+export const PET_MAX_OWNED = 6;
+export const PET_FOOD = { fish: 5, golden_fish: 60 }; // pet XP per item; a pet needs level × 15 XP to level up
+export const STAT_NAMES = { atk: 'attack', def: 'defense', hp: 'HP', xp: 'XP', coins: 'coins', luck: 'loot luck', all: 'attack, defense & HP' };
+
+// ---------- chests ----------
+// coins are multiplied by your highest area. Chances are 0-1.
+export const BOXES = {
+  common_box: { coins: [30, 80], potions: [0, 2], materials: [1, 3], gem: 0.05, egg: 0.02 },
+  rare_box: { coins: [150, 350], potions: [1, 3], materials: [3, 6], gem: 0.35, egg: 0.08, extra: { item: 'lucky_clover', chance: 0.2 } },
+  epic_box: { coins: [600, 1200], potions: [2, 5], materials: [6, 12], gem: 1, egg: 0.25, extra: { item: 'xp_scroll', chance: 0.4 } },
+};
+
+// ---------- gear enhancing (+1 to +10) ----------
+export const ENHANCE = {
+  max: 10,
+  statPerLevel: 0.1, // each + adds 10% of the item's base stat
+  coins: (lvl) => 150 * (lvl + 1) ** 2,
+  ore: (lvl) => 4 * (lvl + 1),
+  chance: (lvl) => Math.max(0.35, 1 - lvl * 0.07),
+};
+
+// ---------- rebirth (after becoming Champion) ----------
+export const REBIRTH = { bonus: 0.1, max: 10, minLevel: 25 }; // +10% attack, defense, HP, XP and coins per rebirth
+
+// ---------- raids (group bosses, one per chat) ----------
+// The tier is the highest area unlocked by whoever starts the raid.
+export const RAID_BOSSES = [
+  { name: 'Giant Slime', emoji: '🟢', hp: 1500, atk: 18, def: 3, xp: 400, coins: 400 },
+  { name: 'Ancient Treant', emoji: '🌳', hp: 3500, atk: 34, def: 8, xp: 1200, coins: 1000 },
+  { name: 'Cave Hydra', emoji: '🐍', hp: 6000, atk: 48, def: 15, xp: 2500, coins: 2000 },
+  { name: 'Frost Titan', emoji: '🗿', hp: 9000, atk: 64, def: 24, xp: 5000, coins: 4000 },
+  { name: 'Void Leviathan', emoji: '🦑', hp: 14000, atk: 82, def: 34, xp: 10000, coins: 8000 },
+];
+export const RAID_MIN_LEVEL = 5;
+export const RAID_ROUNDS = 6; // rounds of fighting per attack
+
+// ---------- casino ----------
+export const CASINO = { minBet: 10, maxBet: 50000 };
+export const SLOTS = {
+  symbols: ['🍒', '🍋', '🍇', '🔔', '💎', '7️⃣'],
+  three: { '7️⃣': 20, '💎': 10 }, // any other three of a kind pays 5x
+  threeDefault: 5,
+  two: 1.8, // any two of a kind
+};

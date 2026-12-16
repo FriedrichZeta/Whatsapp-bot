@@ -1,10 +1,17 @@
-import { AREAS, ITEMS, WORK, COOLDOWNS } from './data.js';
+import { AREAS, ITEMS, WORK, COOLDOWNS, CLASSES, PETS, PET_RARITY, REBIRTH } from './data.js';
 import {
-  newPlayer, maxHp, attack, defense, xpToNext, addXp, regen,
-  countOf, addItem, removeItem, die,
+  newPlayer, normalize, maxHp, attack, defense, xpToNext, addXp, regen,
+  countOf, addItem, removeItem, die, fighter, rewardMult, activePet, itemStat,
 } from './player.js';
 import { fight, spawn } from './combat.js';
 import { bar, duration, itemLabel, num, findItem } from './format.js';
+import { trackQuest, questText, questReward } from './quests.js';
+import { checkAchievements, achievementById } from './achievements.js';
+import { registerProgression } from './commands/progression.js';
+import { registerPets } from './commands/pets.js';
+import { registerLoot } from './commands/loot.js';
+import { registerRaids } from './commands/raids.js';
+import { registerCasino } from './commands/casino.js';
 
 const randInt = (rng, min, max) => min + Math.floor(rng() * (max - min + 1));
 const pick = (rng, list) => list[Math.floor(rng() * list.length)];
@@ -43,8 +50,41 @@ export function createGame({ store, prefixes, now = Date.now, rng = Math.random 
       `(❤️ ${maxHp(p)} · ⚔️ ${attack(p)} · 🛡️ ${defense(p)})`;
   }
 
-  function stats(p) {
-    return { hp: p.hp, atk: attack(p), def: defense(p) };
+  const stats = (p) => fighter(p);
+
+  /** An item name with its enhance level, like "⚔️ Iron Sword +3". */
+  const gearLabel = (p, id) => `${itemLabel(id)}${p.enhance[id] ? ` *+${p.enhance[id]}*` : ''}`;
+
+  /** Loot luck multiplier: drop chances are multiplied by this. */
+  const luck = (p, t) => rewardMult(p, 'luck', t);
+  const chance = (ctx, base, cap = 0.9) => rng() < Math.min(cap, base * luck(ctx.p, ctx.t));
+
+  /**
+   * Gives XP and coins with every bonus applied (class, pet, rebirth, buffs).
+   * Returns what was actually given.
+   */
+  function reward(ctx, { xp = 0, coins = 0 }, { target = ctx.p, track = true } = {}) {
+    const xpGain = Math.round(xp * rewardMult(target, 'xp', ctx.t));
+    const coinGain = Math.round(coins * rewardMult(target, 'coins', ctx.t));
+    target.coins += coinGain;
+    const gained = addXp(target, xpGain);
+    if (track && target === ctx.p && coinGain) ctx.track('coins', coinGain);
+    return { xp: xpGain, coins: coinGain, gained };
+  }
+
+  /** Records quest progress; finished quests pay out right away and are listed under the reply. */
+  function track(ctx, event, n = 1) {
+    const p = ctx.p;
+    const { completed, allDone } = trackQuest(p, event, n, ctx.t, rng);
+    for (const q of completed) {
+      p.stats.quests += 1;
+      const r = reward(ctx, questReward(p), { track: false });
+      ctx.notes.push(`📋 *Quest complete:* ${questText(q)}! 💰 +${num(r.coins)} · ✨ +${num(r.xp)} XP${levelUpText(p, r.gained)}`);
+    }
+    if (allDone) {
+      addItem(p, 'rare_box', 1);
+      ctx.notes.push(`🌟 *All daily quests done!* Bonus: ${itemLabel('rare_box', 1)}. Open it with \`${ctx.prefix}open rare\`.`);
+    }
   }
 
   function playerFrom(ctx, id) {
@@ -64,25 +104,33 @@ export function createGame({ store, prefixes, now = Date.now, rng = Math.random 
       '',
       '*Profile*',
       `${x}profile [@user] · ${x}inventory · ${x}cooldowns · ${x}name <new name>`,
+      `${x}achievements · ${x}title <name>`,
       '',
       '*Fighting*',
       `${x}hunt (1m) · ${x}adventure (1h, risky) · ${x}heal · ${x}dungeon (boss, unlocks next area)`,
+      `${x}raid · ${x}attack (group boss, everyone fights together)`,
       '',
       '*Working*',
       `${x}chop · ${x}fish · ${x}mine (5m, shared)`,
       '',
       '*Rewards*',
-      `${x}daily · ${x}weekly`,
+      `${x}daily (streak bonus) · ${x}weekly · ${x}quests · ${x}open <chest>`,
       '',
-      '*Items*',
-      `${x}shop · ${x}buy <item> [amount] · ${x}sell <item> [amount|all]`,
-      `${x}recipes · ${x}craft <item> · ${x}equip <item>`,
+      '*Items & gear*',
+      `${x}shop · ${x}buy <item> [amount] · ${x}sell <item> [amount|all] · ${x}use <item>`,
+      `${x}recipes · ${x}craft <item> · ${x}equip <item> · ${x}enhance <weapon|armor>`,
+      '',
+      '*Hero*',
+      `${x}class (from level 5) · ${x}pets · ${x}hatch · ${x}feed · ${x}rebirth`,
       '',
       '*World*',
       `${x}area [number] · ${x}areas`,
       '',
       '*Players*',
-      `${x}duel @user · ${x}give @user <coins> · ${x}top`,
+      `${x}duel @user · ${x}give @user <coins | amount item> · ${x}top [coins|kills|rebirth]`,
+      '',
+      '*Casino*',
+      `${x}coinflip <bet> · ${x}slots <bet>`,
     ].join('\n');
   });
 
@@ -100,13 +148,19 @@ export function createGame({ store, prefixes, now = Date.now, rng = Math.random 
     const targetId = firstMention(ctx);
     const p = targetId ? store.get(targetId) : ctx.p;
     if (!p) return '❓ That player has not started playing yet.';
+    normalize(p);
     const area = areaOf(p.area);
-    const w = p.equipped.weapon ? itemLabel(p.equipped.weapon) : 'none';
-    const a = p.equipped.armor ? itemLabel(p.equipped.armor) : 'none';
+    const w = p.equipped.weapon ? gearLabel(p, p.equipped.weapon) : 'none';
+    const a = p.equipped.armor ? gearLabel(p, p.equipped.armor) : 'none';
+    const title = p.title ? achievementById(p.title) : null;
+    const cls = p.class ? CLASSES[p.class] : null;
+    const pet = activePet(p);
     return [
-      `👤 *${p.name}*${p.champion ? ' 🏆 _Champion_' : ''}`,
+      `👤 *${p.name}*${p.champion ? ' 🏆 _Champion_' : ''}${title ? `\n🏅 _${title.emoji} ${title.name}_` : ''}`,
       '',
-      `⭐ Level *${p.level}*`,
+      `⭐ Level *${p.level}*${p.rebirths ? ` · 🔁 Rebirth ${'⭐'.repeat(p.rebirths)} (+${Math.round(p.rebirths * REBIRTH.bonus * 100)}%)` : ''}`,
+      `🎭 Class: ${cls ? `${cls.emoji} *${cls.name}*` : `none (\`${ctx.prefix}class\` at level 5)`}`,
+      `🐾 Pet: ${pet ? `${PETS[pet.type].emoji} *${pet.name}* (${PET_RARITY[PETS[pet.type].rarity].emoji} Lv ${pet.level})` : 'none'}`,
       `✨ XP ${bar(p.xp, xpToNext(p.level))} ${num(p.xp)}/${num(xpToNext(p.level))}`,
       `❤️ HP ${bar(p.hp, maxHp(p))} ${p.hp}/${maxHp(p)}`,
       `⚔️ Attack *${attack(p)}* · 🛡️ Defense *${defense(p)}*`,
@@ -117,17 +171,20 @@ export function createGame({ store, prefixes, now = Date.now, rng = Math.random 
       `Armor: ${a}`,
       '',
       `☠️ Kills ${num(p.stats.kills)} · 💀 Deaths ${num(p.stats.deaths)} · 👑 Bosses ${p.stats.bosses} · 🤺 Duels won ${p.stats.duelsWon}`,
+      `🔥 Daily streak ${p.streak.count} · 🏅 Achievements ${p.achievements.length}`,
     ].join('\n');
   });
 
   def(['inventory', 'inv', 'i', 'bag'], (ctx) => {
     const p = ctx.p;
-    const groups = { consumable: [], material: [], weapon: [], armor: [] };
+    const groups = { consumable: [], box: [], special: [], material: [], weapon: [], armor: [] };
     for (const [id, n] of Object.entries(p.inventory)) {
-      if (ITEMS[id]) groups[ITEMS[id].type].push(itemLabel(id, n));
+      if (!ITEMS[id]) continue;
+      const gear = ['weapon', 'armor'].includes(ITEMS[id].type);
+      groups[ITEMS[id].type].push(gear ? gearLabel(p, id) : itemLabel(id, n));
     }
     const lines = [`🎒 *${p.name}'s inventory* · 💰 ${num(p.coins)} coins`];
-    const titles = { consumable: 'Consumables', material: 'Materials', weapon: 'Weapons', armor: 'Armor' };
+    const titles = { consumable: 'Consumables', box: 'Chests', special: 'Special', material: 'Materials', weapon: 'Weapons', armor: 'Armor' };
     let empty = true;
     for (const [type, list] of Object.entries(groups)) {
       if (!list.length) continue;
@@ -155,7 +212,11 @@ export function createGame({ store, prefixes, now = Date.now, rng = Math.random 
       row('Weekly', 'weekly'),
       row('Duel', 'duel'),
       row('Dungeon', 'dungeon'),
-    ].join('\n');
+      row('Raid attack', 'raid'),
+    ].concat(
+      ['xp', 'luck'].filter((b) => (p.buffs[b] || 0) > t)
+        .map((b) => `✨ ${b === 'xp' ? '📜 Double XP' : '🍀 Double luck'}: ${duration(p.buffs[b] - t)} left`),
+    ).join('\n');
   });
 
   def(['name', 'rename'], (ctx) => {
@@ -167,12 +228,13 @@ export function createGame({ store, prefixes, now = Date.now, rng = Math.random 
 
   // ---------- fighting ----------
 
-  function resolveFight(ctx, monster, { kind, rewardMult }) {
+  function resolveFight(ctx, monster, { kind, mult }) {
     const p = ctx.p;
     const before = p.hp;
     const result = fight(stats(p), monster, rng);
     p.hp = result.hpLeft;
     const header = `${monster.emoji} ${kind === 'adventure' ? 'An *elite* ' : 'A '}*${monster.name}* appeared!`;
+    const crits = result.crits ? ` (💥 ${result.crits} critical hit${result.crits > 1 ? 's' : ''})` : '';
 
     if (!result.won) {
       const { lostCoins, lostXp } = die(p);
@@ -186,26 +248,33 @@ export function createGame({ store, prefixes, now = Date.now, rng = Math.random 
     }
 
     p.stats.kills += 1;
-    const xp = Math.round(monster.xp * rewardMult * (0.9 + rng() * 0.2));
-    const coins = Math.round(monster.coins * rewardMult * (0.8 + rng() * 0.4));
-    p.coins += coins;
+    const { xp, coins, gained } = reward(ctx, {
+      xp: monster.xp * mult * (0.9 + rng() * 0.2),
+      coins: monster.coins * mult * (0.8 + rng() * 0.4),
+    });
     const loot = [];
+    const give = (id, n = 1) => {
+      addItem(p, id, n);
+      loot.push(itemLabel(id, n));
+    };
     const area = areaOf(p.area);
-    const dropCount = kind === 'adventure' ? randInt(rng, 2, 4) : rng() < 0.35 ? 1 : 0;
-    if (dropCount) {
-      addItem(p, area.drop, dropCount);
-      loot.push(itemLabel(area.drop, dropCount));
+    const dropCount = kind === 'adventure' ? randInt(rng, 2, 4) : chance(ctx, 0.35) ? 1 : 0;
+    if (dropCount) give(area.drop, dropCount);
+    if (kind === 'adventure') {
+      if (rng() < 0.25) give('potion');
+      if (chance(ctx, 0.3)) give('common_box');
+      if (chance(ctx, 0.06)) give('rare_box');
+      if (chance(ctx, 0.02)) give('pet_egg');
+    } else if (chance(ctx, 0.04)) {
+      give('common_box');
     }
-    if (kind === 'adventure' && rng() < 0.25) {
-      addItem(p, 'potion', 1);
-      loot.push(itemLabel('potion', 1));
-    }
-    const gained = addXp(p, xp);
-    const lost = before - result.hpLeft;
+    ctx.track('kill');
+    if (kind === 'adventure') ctx.track('adventure');
+    const lost = Math.max(0, before - result.hpLeft);
     const lines = [
       header,
       '',
-      `⚔️ *${p.name}* won in ${result.rounds} rounds, losing ${lost} HP.`,
+      `⚔️ *${p.name}* won in ${result.rounds} rounds, losing ${lost} HP.${crits}`,
       `❤️ ${bar(p.hp, maxHp(p))} ${p.hp}/${maxHp(p)}`,
       `✨ +${num(xp)} XP · 💰 +${num(coins)} coins`,
     ];
@@ -219,7 +288,7 @@ export function createGame({ store, prefixes, now = Date.now, rng = Math.random 
     if (left) return waitMsg('hunt', left);
     ctx.p.cooldowns.hunt = ctx.t + COOLDOWNS.hunt;
     const monster = spawn(pick(rng, areaOf(ctx.p.area).monsters), rng);
-    return resolveFight(ctx, monster, { kind: 'hunt', rewardMult: 1 });
+    return resolveFight(ctx, monster, { kind: 'hunt', mult: 1 });
   });
 
   def(['adventure', 'adv'], (ctx) => {
@@ -227,7 +296,7 @@ export function createGame({ store, prefixes, now = Date.now, rng = Math.random 
     if (left) return waitMsg('go on an adventure', left);
     ctx.p.cooldowns.adventure = ctx.t + COOLDOWNS.adventure;
     const monster = spawn(pick(rng, areaOf(ctx.p.area).monsters), rng, 1.5);
-    return resolveFight(ctx, monster, { kind: 'adventure', rewardMult: 4 });
+    return resolveFight(ctx, monster, { kind: 'adventure', mult: 4 });
   });
 
   def(['heal', 'potion'], (ctx) => {
@@ -239,6 +308,7 @@ export function createGame({ store, prefixes, now = Date.now, rng = Math.random 
     removeItem(p, 'potion');
     const healed = maxHp(p) - p.hp;
     p.hp = maxHp(p);
+    ctx.track('potion');
     return `🧪 You drank a potion and recovered ${healed} HP. ❤️ ${p.hp}/${maxHp(p)} · Potions left: ${countOf(p, 'potion')}`;
   });
 
@@ -273,15 +343,15 @@ export function createGame({ store, prefixes, now = Date.now, rng = Math.random 
 
     p.hp = result.hpLeft;
     p.stats.bosses += 1;
-    const coins = rematch ? Math.round(boss.coins / 2) : boss.coins;
-    const xp = rematch ? Math.round(boss.xp / 2) : boss.xp;
-    p.coins += coins;
-    const gained = addXp(p, xp);
+    const { xp, coins, gained } = reward(ctx, rematch ? { xp: boss.xp / 2, coins: boss.coins / 2 } : boss);
+    const chest = rematch ? 'rare_box' : 'epic_box';
+    addItem(p, chest, 1);
     const lines = [
       header,
       '',
       `🏆 *${p.name}* defeated the ${boss.name} in ${result.rounds} rounds!`,
       `❤️ ${p.hp}/${maxHp(p)} · ✨ +${num(xp)} XP · 💰 +${num(coins)} coins`,
+      `🎁 Loot: ${itemLabel(chest, 1)}`,
     ];
     if (rematch) {
       p.cooldowns.dungeon = ctx.t + COOLDOWNS.dungeonRematch;
@@ -310,10 +380,11 @@ export function createGame({ store, prefixes, now = Date.now, rng = Math.random 
       const n = randInt(rng, 1, 3) + (p.area - 1);
       addItem(p, w.item, n);
       const lines = [`${w.emoji} *${p.name}* ${w.verb} ${itemLabel(w.item, n)}!`];
-      if (w.rare && rng() < w.rare.chance) {
+      if (w.rare && chance(ctx, w.rare.chance)) {
         addItem(p, w.rare.item, 1);
         lines.push(`✨ Lucky! You also found ${itemLabel(w.rare.item, 1)}!`);
       }
+      ctx.track('work');
       return lines.join('\n');
     });
   }
@@ -325,12 +396,23 @@ export function createGame({ store, prefixes, now = Date.now, rng = Math.random 
     const left = cooldownLeft(p, 'daily', ctx.t);
     if (left) return waitMsg('claim your daily reward', left);
     p.cooldowns.daily = ctx.t + COOLDOWNS.daily;
-    const coins = 50 + p.maxArea * 50;
-    const xp = p.level * 10;
-    p.coins += coins;
+    // Claiming again within 2 days keeps the streak going: +10% per day, up to +60%.
+    p.streak.count = p.streak.last && ctx.t - p.streak.last <= 2 * COOLDOWNS.daily ? p.streak.count + 1 : 1;
+    p.streak.last = ctx.t;
+    const streakBonus = 1 + 0.1 * Math.min(p.streak.count - 1, 6);
     addItem(p, 'potion', 2);
-    const gained = addXp(p, xp);
-    return `🎁 *Daily reward!* 💰 +${num(coins)} coins · ${itemLabel('potion', 2)} · ✨ +${num(xp)} XP` + levelUpText(p, gained);
+    const { xp, coins, gained } = reward(ctx, { coins: (50 + p.maxArea * 50) * streakBonus, xp: p.level * 10 });
+    const lines = [
+      `🎁 *Daily reward!* 💰 +${num(coins)} coins · ${itemLabel('potion', 2)} · ✨ +${num(xp)} XP`,
+      `🔥 Streak: *${p.streak.count}* day${p.streak.count > 1 ? 's' : ''}${streakBonus > 1 ? ` (+${Math.round((streakBonus - 1) * 100)}% coins)` : ''}`,
+    ];
+    if (p.streak.count % 7 === 0) {
+      addItem(p, 'rare_box', 1);
+      lines.push(`🎉 ${p.streak.count}-day streak bonus: ${itemLabel('rare_box', 1)}!`);
+    } else {
+      lines.push('_Come back tomorrow to keep your streak!_');
+    }
+    return lines.join('\n') + levelUpText(p, gained);
   });
 
   def(['weekly'], (ctx) => {
@@ -338,11 +420,11 @@ export function createGame({ store, prefixes, now = Date.now, rng = Math.random 
     const left = cooldownLeft(p, 'weekly', ctx.t);
     if (left) return waitMsg('claim your weekly reward', left);
     p.cooldowns.weekly = ctx.t + COOLDOWNS.weekly;
-    const coins = 500 * p.maxArea;
-    p.coins += coins;
+    const { coins } = reward(ctx, { coins: 500 * p.maxArea });
     addItem(p, 'potion', 5);
     addItem(p, 'gem', 1);
-    return `🎁 *Weekly reward!* 💰 +${num(coins)} coins · ${itemLabel('potion', 5)} · ${itemLabel('gem', 1)}`;
+    addItem(p, 'rare_box', 1);
+    return `🎁 *Weekly reward!* 💰 +${num(coins)} coins · ${itemLabel('potion', 5)} · ${itemLabel('gem', 1)} · ${itemLabel('rare_box', 1)}`;
   });
 
   // ---------- items ----------
@@ -404,9 +486,9 @@ export function createGame({ store, prefixes, now = Date.now, rng = Math.random 
       lines.push('', type === 'weapon' ? '*Weapons*' : '*Armor*');
       for (const [id, it] of Object.entries(ITEMS)) {
         if (it.type !== type) continue;
-        const stat = it.atk ? `⚔️ +${it.atk}` : `🛡️ +${it.def}`;
+        const stat = it.atk ? `⚔️ +${itemStat(ctx.p, id)}` : `🛡️ +${itemStat(ctx.p, id)}`;
         const owned = countOf(ctx.p, id) ? ' _(owned)_' : '';
-        lines.push(`${itemLabel(id)} ${stat}${owned}`, `   ${recipeText(ctx.p, it.recipe)}`);
+        lines.push(`${gearLabel(ctx.p, id)} ${stat}${owned}`, `   ${recipeText(ctx.p, it.recipe)}`);
       }
     }
     lines.push('', `Craft: \`${ctx.prefix}craft <item>\``);
@@ -417,7 +499,7 @@ export function createGame({ store, prefixes, now = Date.now, rng = Math.random 
     const it = ITEMS[id];
     const cur = p.equipped[it.type];
     if (!cur) return true;
-    return it.type === 'weapon' ? it.atk > ITEMS[cur].atk : it.def > ITEMS[cur].def;
+    return itemStat(p, id) > itemStat(p, cur);
   }
 
   def(['craft', 'make'], (ctx) => {
@@ -447,7 +529,7 @@ export function createGame({ store, prefixes, now = Date.now, rng = Math.random 
     if (!id || !['weapon', 'armor'].includes(ITEMS[id].type)) return `❓ Usage: \`${ctx.prefix}equip <weapon or armor>\``;
     if (!countOf(p, id)) return `🎒 You don't own a ${ITEMS[id].name}. Craft it first.`;
     p.equipped[ITEMS[id].type] = id;
-    return `🧰 Equipped ${itemLabel(id)}. (⚔️ ${attack(p)} · 🛡️ ${defense(p)})`;
+    return `🧰 Equipped ${gearLabel(p, id)}. (⚔️ ${attack(p)} · 🛡️ ${defense(p)})`;
   });
 
   // ---------- world ----------
@@ -485,11 +567,8 @@ export function createGame({ store, prefixes, now = Date.now, rng = Math.random 
     p.cooldowns.duel = ctx.t + COOLDOWNS.duel;
 
     // Duels are friendly: both fight at full HP and nobody really gets hurt.
-    const result = fight(
-      { hp: maxHp(p), atk: attack(p), def: defense(p) },
-      { hp: maxHp(foe), atk: attack(foe), def: defense(foe) },
-      rng,
-    );
+    normalize(foe);
+    const result = fight(fighter(p, maxHp(p)), fighter(foe, maxHp(foe)), rng);
     const winner = result.won ? p : foe;
     const loser = result.won ? foe : p;
     winner.stats.duelsWon += 1;
@@ -505,31 +584,70 @@ export function createGame({ store, prefixes, now = Date.now, rng = Math.random 
   });
 
   def(['give', 'pay', 'send'], (ctx) => {
+    const p = ctx.p;
     const targetId = firstMention(ctx);
-    const amount = Number(ctx.args.find((a) => /^\d+$/.test(a)));
-    if (!targetId || !amount) return `💸 Usage: \`${ctx.prefix}give @user <coins>\``;
+    const amountArg = ctx.args.find((a) => /^\d+$/.test(a));
+    const amount = Number(amountArg);
+    const itemQuery = ctx.args.filter((a) => a !== amountArg).join(' ');
+    if (!targetId || !amount) return `💸 Usage: \`${ctx.prefix}give @user <coins>\` or \`${ctx.prefix}give @user <amount> <item>\``;
     const to = playerFrom(ctx, targetId);
     if (!to) return '❓ That player has not started playing yet.';
-    if (ctx.p.coins < amount) return `💸 You only have ${num(ctx.p.coins)} coins.`;
-    ctx.p.coins -= amount;
+    if (to === p) return "💸 You can't give things to yourself.";
+
+    if (itemQuery) {
+      const id = findItem(itemQuery);
+      if (!id) return `❓ Unknown item "${itemQuery}".`;
+      const equipped = Object.values(p.equipped).includes(id) ? 1 : 0;
+      if (countOf(p, id) - equipped < amount) {
+        return `🎒 You only have ${countOf(p, id) - equipped} ${ITEMS[id].name} to give${equipped ? ' (the one you wear stays)' : ''}.`;
+      }
+      removeItem(p, id, amount);
+      addItem(to, id, amount);
+      store.set(to);
+      return { text: `🎁 *${p.name}* gave ${itemLabel(id, amount)} to *${to.name}*.`, mentions: [targetId] };
+    }
+
+    if (p.coins < amount) return `💸 You only have ${num(p.coins)} coins.`;
+    p.coins -= amount;
     to.coins += amount;
     store.set(to);
-    return { text: `💸 *${ctx.p.name}* gave 💰 ${num(amount)} coins to *${to.name}*.`, mentions: [targetId] };
+    return { text: `💸 *${p.name}* gave 💰 ${num(amount)} coins to *${to.name}*.`, mentions: [targetId] };
   });
 
+  const BOARDS = {
+    level: { title: 'LEVEL', sort: (a, b) => (b.rebirths || 0) - (a.rebirths || 0) || b.level - a.level || b.xp - a.xp, show: (p) => `Lv ${p.level}${p.rebirths ? ` 🔁${p.rebirths}` : ''} · Area ${p.maxArea}${p.champion ? ' 🏆' : ''}` },
+    coins: { title: 'RICHEST', sort: (a, b) => b.coins - a.coins, show: (p) => `💰 ${num(p.coins)}` },
+    kills: { title: 'MONSTER SLAYERS', sort: (a, b) => b.stats.kills - a.stats.kills, show: (p) => `☠️ ${num(p.stats.kills)} kills` },
+    rebirth: { title: 'REBIRTHS', sort: (a, b) => (b.rebirths || 0) - (a.rebirths || 0) || b.level - a.level, show: (p) => `🔁 ${p.rebirths || 0} · Lv ${p.level}` },
+  };
+  const BOARD_ALIASES = { lvl: 'level', xp: 'level', money: 'coins', coin: 'coins', rich: 'coins', kill: 'kills', rebirths: 'rebirth', reborn: 'rebirth' };
+
   def(['top', 'leaderboard', 'lb', 'rank'], (ctx) => {
-    const ranked = store.all()
-      .sort((a, b) => b.level - a.level || b.xp - a.xp)
-      .slice(0, 10);
+    const arg = (ctx.args[0] || 'level').toLowerCase();
+    const key = BOARDS[arg] ? arg : BOARD_ALIASES[arg] || 'level';
+    const board = BOARDS[key];
+    const all = store.all().map(normalize).sort(board.sort);
     const medals = ['🥇', '🥈', '🥉'];
-    const lines = ['🏆 *LEADERBOARD*', ''];
-    ranked.forEach((p, i) => {
-      lines.push(`${medals[i] || `${i + 1}.`} *${p.name}* · Lv ${p.level} · Area ${p.maxArea}${p.champion ? ' 🏆' : ''}`);
+    const lines = [`🏆 *LEADERBOARD · ${board.title}*`, ''];
+    all.slice(0, 10).forEach((p, i) => {
+      lines.push(`${medals[i] || `${i + 1}.`} *${p.name}* · ${board.show(p)}`);
     });
-    const rank = store.all().sort((a, b) => b.level - a.level || b.xp - a.xp).findIndex((p) => p.id === ctx.p.id) + 1;
-    lines.push('', `You are #${rank} of ${store.all().length}.`);
+    const rank = all.findIndex((p) => p.id === ctx.p.id) + 1;
+    lines.push('', `You are #${rank} of ${all.length}.`, `Other boards: \`${ctx.prefix}top coins\` · \`${ctx.prefix}top kills\` · \`${ctx.prefix}top rebirth\``);
     return lines.join('\n');
   });
+
+  // ---------- systems in their own files ----------
+
+  const helpers = {
+    def, commands, store, rng, randInt, pick, areaOf, cooldownLeft, waitMsg, levelUpText,
+    reward, chance, gearLabel, playerFrom, firstMention,
+  };
+  registerProgression(helpers);
+  registerPets(helpers);
+  registerLoot(helpers);
+  registerRaids(helpers);
+  registerCasino(helpers);
 
   // ---------- entry point ----------
 
@@ -549,10 +667,10 @@ export function createGame({ store, prefixes, now = Date.now, rng = Math.random 
   }
 
   /**
-   * @param {{userId:string, userName?:string, text:string, mentions?:string[]}} msg
+   * @param {{userId:string, userName?:string, text:string, mentions?:string[], chatId?:string, isGroup?:boolean}} msg
    * @returns {{text:string, mentions:string[]} | null} null if the message was not a game command
    */
-  function handle({ userId, userName, text, mentions = [] }) {
+  function handle({ userId, userName, text, mentions = [], chatId = null, isGroup = false }) {
     const parsed = parse(text);
     if (!parsed) return null;
     const t = now();
@@ -562,10 +680,16 @@ export function createGame({ store, prefixes, now = Date.now, rng = Math.random 
       p = newPlayer(userId, userName, t);
       store.set(p);
     }
+    normalize(p);
     regen(p, t);
-    const ctx = { p, t, args: parsed.args, prefix: parsed.prefix, mentions, isNew };
+    const ctx = { p, t, args: parsed.args, prefix: parsed.prefix, mentions, isNew, chatId: chatId || userId, isGroup, notes: [] };
+    ctx.track = (event, n) => track(ctx, event, n);
     const raw = commands[parsed.cmd](ctx);
     const out = typeof raw === 'string' ? { text: raw, mentions: [] } : raw;
+    for (const a of checkAchievements(p)) {
+      ctx.notes.push(`🏅 *Achievement unlocked:* ${a.emoji} *${a.name}* (${a.desc}) · 💰 +${num(a.coins)}\nShow it on your profile: \`${ctx.prefix}title ${a.name}\``);
+    }
+    if (ctx.notes.length) out.text += `\n\n${ctx.notes.join('\n\n')}`;
     if (isNew && parsed.cmd !== 'start') {
       out.text = `👋 Welcome, *${p.name}*! A new hero has been created for you.\n\n${out.text}`;
     }

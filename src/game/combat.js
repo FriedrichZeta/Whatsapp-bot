@@ -6,22 +6,35 @@ export function damage(atk, def, rng) {
   return Math.max(1, Math.round(base * (0.85 + rng() * 0.3)));
 }
 
+/** One hit, with an optional critical (double damage) chance. */
+export function strike(att, def, rng) {
+  const d = damage(att.atk, def.def, rng);
+  const crit = att.crit > 0 && rng() < att.crit;
+  return { damage: crit ? d * 2 : d, crit };
+}
+
 /**
- * @param {{hp:number, atk:number, def:number}} a attacker
- * @param {{hp:number, atk:number, def:number}} b defender
- * @returns {{won:boolean, hpLeft:number, enemyHpLeft:number, rounds:number}}
+ * Fighters: { hp, atk, def } plus optional crit (chance), lifesteal (share of damage healed) and max (HP cap).
+ * @returns {{won:boolean, hpLeft:number, enemyHpLeft:number, rounds:number, crits:number}}
  */
-export function fight(a, b, rng) {
+export function fight(a, b, rng, maxRounds = 500) {
   let aHp = a.hp;
   let bHp = b.hp;
   let rounds = 0;
-  while (aHp > 0 && bHp > 0 && rounds < 500) {
+  let crits = 0;
+  const heal = (who, hp, dealt) => (who.lifesteal ? Math.min(who.max ?? Infinity, hp + Math.round(dealt * who.lifesteal)) : hp);
+  while (aHp > 0 && bHp > 0 && rounds < maxRounds) {
     rounds += 1;
-    bHp -= damage(a.atk, b.def, rng);
+    const hitA = strike(a, b, rng);
+    if (hitA.crit) crits += 1;
+    bHp -= hitA.damage;
+    aHp = heal(a, aHp, hitA.damage);
     if (bHp <= 0) break;
-    aHp -= damage(b.atk, a.def, rng);
+    const hitB = strike(b, a, rng);
+    aHp -= hitB.damage;
+    bHp = heal(b, bHp, hitB.damage);
   }
-  return { won: bHp <= 0, hpLeft: Math.max(0, aHp), enemyHpLeft: Math.max(0, bHp), rounds };
+  return { won: bHp <= 0, hpLeft: Math.max(0, aHp), enemyHpLeft: Math.max(0, bHp), rounds, crits };
 }
 
 /** A monster instance with a little random variation in its stats. */

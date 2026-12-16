@@ -2,8 +2,9 @@
 
 A WhatsApp bot built on [Baileys](https://github.com/WhiskeySockets/Baileys) with:
 
-- **A Discord-style RPG game.** Players hunt monsters, gather materials, craft gear, beat dungeon
-  bosses to unlock new areas, duel each other and climb the leaderboard.
+- **A Discord-style RPG game.** Players hunt monsters, gather materials, craft and enhance gear, beat dungeon
+  bosses to unlock new areas, pick a class, raise pets, do daily quests, open chests, fight raid bosses
+  together, earn achievements, rebirth for permanent power, duel each other and climb the leaderboards.
 - **A downloader** for YouTube (video or audio), Instagram reels, TikTok and many other sites.
 - **A sticker maker**, including WhatsApp's new **stickers with sound** 🔊.
 - **AI chat** with Claude: ask anything, ask about photos, and it remembers the conversation.
@@ -74,13 +75,23 @@ Start any message with `rpg ` or `!`, for example `rpg hunt` or `!hunt`. Any com
 | `heal` | Drink a potion to restore all HP |
 | `dungeon` | Fight the area boss. Win to unlock the next area |
 | `chop` / `fish` / `mine` | Gather wood, fish or ore (5 min, shared). Rare finds possible |
-| `daily` / `weekly` | Free rewards |
+| `daily` / `weekly` | Free rewards. Claim daily every day for a streak bonus |
+| `quests` | Today's 3 quests and your progress |
+| `open <common\|rare\|epic> [n\|all]` | Open chests |
 | `shop`, `buy <item> [n]`, `sell <item> [n\|all]` | Trade with the shop |
+| `use <item>` | Use a potion, XP Scroll, Lucky Clover, chest or egg |
 | `recipes`, `craft <item>`, `equip <item>` | Make and wear better weapons and armor |
+| `enhance weapon` / `enhance armor` | Make your gear stronger, up to +10 |
+| `class [name]` | See or choose a class (from level 5) |
+| `pets`, `hatch`, `feed [n]`, `pet <n>` | Hatch, feed and pick pets |
+| `raid` / `attack` | Call a group raid boss and fight it together (groups only) |
+| `achievements`, `title <name>` | Your achievements, and show one as a title |
+| `rebirth` | Start over with a permanent bonus (after Champion) |
 | `areas`, `area <n>` | See and travel between unlocked areas |
 | `duel @user` | Friendly fight against another player (10 min) |
-| `give @user <coins>` | Send coins |
-| `top` | Leaderboard |
+| `give @user <coins>` or `give @user <n> <item>` | Send coins or items |
+| `top [coins\|kills\|rebirth]` | Leaderboards |
+| `coinflip <bet>`, `slots <bet>` | Casino games for coins |
 | `name <new name>` | Rename your hero |
 | `help` | List of commands |
 
@@ -228,11 +239,50 @@ Monsters drop the materials for the next gear tier. Beat the final boss to earn 
 **Dying** in a hunt or adventure costs your XP toward the next level and 10% of your coins.
 HP slowly regenerates over time (2% per minute).
 
+**Classes** (choose at level 5, free the first time, 2,000 coins to switch):
+🛡️ Warrior +20% HP and +15% defense · 🔮 Mage +25% attack · 🗡️ Rogue 20% critical hits for double damage and +15% coins ·
+✨ Cleric heals 20% of damage dealt and +10% XP · 🏹 Ranger +10% attack and +30% loot luck.
+
+**Pets** hatch from 🥚 Pet Eggs (found in chests and adventures, or bought for 3,000). There are 10 pets in four
+rarities: ⚪ common (Dog, Cat, Rabbit), 🔵 rare (Owl, Turtle, Fox), 🟣 epic (Lion, Unicorn) and 🟡 legendary
+(Dragon, Phoenix). Each boosts one thing (attack, defense, HP, XP, coins or loot luck; the Dragon boosts all
+three fighting stats). Feed your active pet fish to level it up to 10: each level makes the bonus bigger.
+You can own 6 pets; releasing one gives coins.
+
+**Daily quests:** 3 random tasks a day (win fights, work, drink potions, open chests, feed your pet...).
+Each one pays coins and XP, and finishing all three gives a 🎁 Rare Chest. New quests every day at midnight UTC.
+
+**Chests:** 📦 Common (shop, hunts, adventures), 🎁 Rare (adventures, quests, weekly reward, 7-day streaks, dungeon
+rematches, raids) and 💠 Epic (first boss kill in each area, top raid damage). They hold coins, potions, materials,
+ore, gems, buff items and sometimes pet eggs.
+
+**Enhancing** costs coins and ore. Each + adds 10% of the item's power. Success starts at 100% and drops to
+37% for +10. A failure only costs the materials, never the item.
+
+**Raids** happen in groups. Anyone level 5+ types `raid` to call a boss (stronger if they've unlocked more areas).
+Everyone attacks it with `attack` every 2 minutes, within 20 minutes. Everyone who hits it gets XP, coins and a
+🎁 Rare Chest, shared by damage dealt, and the top damage dealer gets a 💠 Epic Chest. Getting knocked out just
+means waiting 10 minutes. One raid per group per hour.
+
+**Buff items:** 📜 XP Scroll (double XP for 30 min) and 🍀 Lucky Clover (double loot luck for 30 min).
+
+**Achievements:** 20 to collect, each paying coins and unlocking a title for your profile.
+
+**Rebirth:** after beating the final boss and reaching level 25, `rebirth confirm` resets your level, areas,
+items and gear (keeping pets, class, achievements and 10% of your coins) for a permanent +10% attack, defense,
+HP, XP and coins. Up to 10 times.
+
+**Casino:** `coinflip` (double or nothing) and `slots` (up to 20x). Bets are 10 to 50,000 coins. In the long run
+the house keeps a little.
+
+Existing saves keep working: new fields are filled in automatically the next time a player uses a command.
+
 ## Customising
 
 - **`src/config.js`**: command prefixes, pairing number, AI settings, download limits, sticker pack name, Werewolf and Tic Tac Toe settings, the save file location,
   which chats the bot answers in, and whether the bot's own number can play.
-- **`src/game/data.js`**: all monsters, bosses, areas, items, prices, recipes and cooldowns.
+- **`src/game/data.js`**: all monsters, bosses, areas, items, prices, recipes, cooldowns, classes, pets, chests,
+  raid bosses, enhancing costs and casino payouts.
   Change numbers or add new ones here. No other code changes needed.
 - **`src/game/engine.js`**: the commands themselves. Each one is a `def([...names], (ctx) => reply)` block.
 
@@ -286,9 +336,12 @@ src/
     ffmpeg.js     Finds and runs ffmpeg
     limit.js      Keeps heavy jobs to a few at a time
   game/
-    engine.js     All commands
+    engine.js     Core commands (hunt, dungeon, shop, craft...) and rewards
+    commands/     Classes & enhancing & rebirth, pets, quests & chests, raids, casino
+    quests.js     Daily quest logic
+    achievements.js  Achievement list
     data.js       Game content
-    player.js     Levels, HP, inventory
+    player.js     Levels, HP, inventory, bonuses
     combat.js     Fight simulation
     format.js     Text helpers
     storage.js    Saving players to JSON

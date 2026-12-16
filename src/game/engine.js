@@ -756,5 +756,5 @@ export function createGame({ store, prefixes, now = Date.now, rng = Math.random 
     return out;
   }
 
-  return { handle };
+  return { handle, has: (name) => Boolean(commands[name] || aliases[name]), names: () => [...Object.keys(commands), ...Object.keys(aliases)] };
 }

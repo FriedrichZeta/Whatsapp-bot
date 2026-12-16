@@ -16,6 +16,22 @@ export const config = {
   // Where the WhatsApp login session is stored (you only link once).
   authFolder: process.env.RPG_AUTH_FOLDER || 'auth',
 
+  // ---------- Bot name, owner, limits ----------
+  botName: process.env.BOT_NAME || 'WhatsApp Bot',
+  // The owner's WhatsApp number(s), with country code: ['6281234567890'].
+  // Owners can use the owner commands (!addprem, !ban, !broadcast...) and have no daily limit.
+  owners: (process.env.OWNER_NUMBERS || '').split(',').map((n) => n.trim()).filter(Boolean),
+  ownerName: process.env.OWNER_NAME || 'Owner',
+  // Limits, premium, bans, group settings (welcome, antilink...) are saved here.
+  botDataFile: process.env.BOT_DATA_FILE || 'data/bot-db.json',
+  limits: {
+    // Free uses per person per day for commands marked 🎟️ (downloads, stickers, image tools...).
+    // Premium users and owners have no limit.
+    daily: 25,
+  },
+  // Commands in src/plugins/ (group tools, games, tools, fun...). false = turn them all off.
+  plugins: { enabled: true },
+
   // ---------- Downloads (YouTube, Instagram, TikTok...) ----------
   downloads: {
     enabled: true,

@@ -21,6 +21,9 @@ import { AI_MARK, clientFromConfig } from './features/ai.js';
 import { werewolfOptions } from './features/werewolf-setup.js';
 import { tictactoeOptions } from './features/tictactoe.js';
 import { askNumber, cleanNumber, formatCode } from './login.js';
+import { createDb } from './core/db.js';
+import { createPlugins, loadPlugins } from './core/plugins.js';
+import { createWa, toWhatsApp } from './core/wa.js';
 
 const logger = pino({ level: process.env.LOG_LEVEL || 'silent' });
 const store = new JsonStore(config.dataFile);
@@ -33,6 +36,24 @@ const sendTo = async (jid, text) => {
   if (!currentSock) throw new Error('not connected');
   await currentSock.sendMessage(jid, { text });
 };
+const sendReply = async (jid, reply) => {
+  if (!currentSock) throw new Error('not connected');
+  return currentSock.sendMessage(jid, toWhatsApp(reply));
+};
+
+/** Turns a LID into the phone-number id when WhatsApp has told us the mapping. */
+async function toPhoneId(jid) {
+  if (!jid) return null;
+  if (jid.endsWith('@lid') && currentSock) {
+    try {
+      const pn = await currentSock.signalRepository.lidMapping.getPNForLID(jid);
+      if (pn) return jidNormalizedUser(pn);
+    } catch {
+      // No mapping known yet; use the LID as-is.
+    }
+  }
+  return jidNormalizedUser(jid);
+}
 
 const dl = config.downloads;
 const downloader = dl.enabled
@@ -42,8 +63,38 @@ const st = config.stickers;
 const ai = config.ai;
 const aiClient = ai.enabled ? clientFromConfig(ai) : null;
 if (ai.enabled && !aiClient) console.log('⚠️ AI chat has no API key yet: add anthropic-key.txt (see README).');
+// Bot-wide data (limits, premium, groups) and the commands in src/plugins/.
+const db = createDb({ file: config.botDataFile });
+const wa = createWa(() => currentSock, toPhoneId);
+const plugins = config.plugins.enabled
+  ? createPlugins({
+    plugins: await loadPlugins(),
+    db,
+    config,
+    wa,
+    sendTo: sendReply,
+    services: {
+      ai: aiClient,
+      aiModel: ai.model,
+      ffmpeg: () => findFfmpeg(dl.ffmpegPath),
+      downloader,
+      rpgStore: store,
+      fetch: globalThis.fetch,
+    },
+  })
+  : null;
+for (const sig of ['SIGINT', 'SIGTERM']) {
+  process.on(sig, () => {
+    db.flush();
+    store.save?.();
+    process.exit(0);
+  });
+}
+
 const bot = createBot({
   game,
+  plugins,
+  config,
   downloader,
   stickers: st.enabled
     ? { ffmpeg: () => findFfmpeg(dl.ffmpegPath), packName: st.packName, maxSeconds: st.maxSeconds }
@@ -90,20 +141,6 @@ async function getPairingNumber() {
 }
 
 const lastCommandAt = new Map(); // simple anti-spam: one command per user every 1.5s
-const MIME_VIDEO = 'video/mp4';
-
-/** Turns a reply from bot.js into a Baileys message. */
-function toWhatsApp(reply) {
-  if (reply.text) return reply.mentions?.length ? { text: reply.text, mentions: reply.mentions } : { text: reply.text };
-  if (reply.sticker) return reply.sound ? { sticker: reply.sticker, sound: reply.sound } : { sticker: reply.sticker };
-  if (reply.image) return { image: reply.image, caption: reply.caption };
-  if (reply.audio) return { audio: { url: reply.audio }, mimetype: reply.mimetype };
-  if (reply.video && reply.asDocument) {
-    return { document: { url: reply.video }, mimetype: MIME_VIDEO, fileName: reply.fileName, caption: reply.caption };
-  }
-  if (reply.video) return { video: { url: reply.video }, mimetype: MIME_VIDEO, caption: reply.caption };
-  throw new Error(`unknown reply ${JSON.stringify(reply)}`);
-}
 const SPAM_GAP_MS = 1500;
 
 // Messages can be wrapped (disappearing, view-once, sound stickers...). This unwraps them.
@@ -196,15 +233,7 @@ async function start() {
     for (const j of [jid, alt]) {
       if (j && j.endsWith('@s.whatsapp.net')) return jidNormalizedUser(j);
     }
-    if (jid && jid.endsWith('@lid')) {
-      try {
-        const pn = await sock.signalRepository.lidMapping.getPNForLID(jid);
-        if (pn) return jidNormalizedUser(pn);
-      } catch {
-        // No mapping known yet; use the LID as-is.
-      }
-    }
-    return jid ? jidNormalizedUser(jid) : null;
+    return toPhoneId(jid);
   }
 
   sock.ev.on('messages.upsert', async ({ messages, type }) => {
@@ -215,6 +244,24 @@ async function start() {
     }
   });
 
+  // Someone joined, left, was promoted or demoted: for welcome/goodbye messages.
+  sock.ev.on('group-participants.update', async ({ id, author, authorPn, participants, action }) => {
+    if (!plugins) return;
+    try {
+      const ids = await Promise.all(
+        participants.map((p) => (typeof p === 'string' ? playerId(p) : playerId(p.phoneNumber || p.id, p.id))),
+      );
+      await plugins.onGroupUpdate({
+        chatId: id,
+        action,
+        participants: ids.filter(Boolean),
+        author: author ? await playerId(authorPn || author, author) : null,
+      });
+    } catch (err) {
+      console.error('Error handling group update:', err);
+    }
+  });
+
   async function onMessage(msg) {
     const chat = msg.key.remoteJid;
     if (!chat || chat === 'status@broadcast' || chat.endsWith('@newsletter')) return;
@@ -222,19 +269,58 @@ async function start() {
     if (config.allowedChats.length && !config.allowedChats.includes(chat)) return;
 
     const content = contentOf(msg.message);
+    if (!content || content.protocolMessage || content.reactionMessage) return;
     let text = textOf(content).trim();
     const ctx = contextOf(content);
     const quotedContent = contentOf(ctx?.quotedMessage);
     const isGroup = chat.endsWith('@g.us');
 
+    const userId = msg.key.fromMe
+      ? jidNormalizedUser(sock.user.id)
+      : isGroup
+        ? await playerId(msg.key.participant, msg.key.participantAlt)
+        : await playerId(chat, msg.key.remoteJidAlt);
+    if (!userId) return;
+
+    const botIds = new Set([sock.user?.id, sock.user?.lid].filter(Boolean).map((j) => jidNormalizedUser(j)));
+    const quotedSender = ctx?.participant ? await playerId(ctx.participant) : null;
+    const fromBot = ctx?.participant && botIds.has(jidNormalizedUser(ctx.participant));
+    const mentions = (await Promise.all((ctx?.mentionedJid || []).map((m) => playerId(m)))).filter(Boolean);
+
+    const fetchMedia = (m) => () => downloadMediaMessage(m, 'buffer', {}, { logger, reuploadRequest: sock.updateMediaMessage });
+    const quotedMsg = quotedContent && {
+      key: { remoteJid: chat, id: ctx.stanzaId, participant: ctx.participant, fromMe: Boolean(fromBot) },
+      message: quotedContent,
+    };
+    const attachments = {
+      self: mediaOf(content, fetchMedia({ ...msg, message: content })),
+      quoted: quotedMsg ? mediaOf(quotedContent, fetchMedia(quotedMsg)) : null,
+    };
+    const send = (reply) => sock.sendMessage(chat, toWhatsApp(reply), { quoted: msg });
+    const message = {
+      userId,
+      userName: msg.pushName || undefined,
+      chatId: chat,
+      isGroup,
+      text,
+      mentions,
+      attachments,
+      key: msg.key,
+      fromMe: Boolean(msg.key.fromMe),
+      quoted: quotedMsg ? { sender: quotedSender, text: textOf(quotedContent), key: quotedMsg.key, fromBot: Boolean(fromBot) } : null,
+      typing: () => sock.sendPresenceUpdate('composing', chat).catch(() => {}),
+    };
+
+    // The plugins see every message first: quiz answers, AFK, antilink, chat counts...
+    if (await bot.observe(message, send)) return;
+
     // Messages without a command prefix are ignored, except Tic Tac Toe moves and a few ways of talking to the AI.
     const bareMove = /^[1-9]$/.test(text);
     if (bareMove) {
+      if (!bot.wantsBareMove(chat, userId, text)) return;
       text = `${config.prefixes[0]}ttt ${text}`;
     } else if (!config.prefixes.some((p) => text.toLowerCase().startsWith(p))) {
       const asAi = (question) => `${config.prefixes[0]}ai ${question}`;
-      const botIds = new Set([sock.user?.id, sock.user?.lid].filter(Boolean).map((j) => jidNormalizedUser(j)));
-      const fromBot = ctx?.participant && botIds.has(jidNormalizedUser(ctx.participant));
       const mentionsBot = (ctx?.mentionedJid || []).some((j) => botIds.has(jidNormalizedUser(j)));
       if (!ai.enabled || !text) return;
       if (fromBot && textOf(quotedContent).startsWith(AI_MARK)) {
@@ -248,45 +334,11 @@ async function start() {
       }
     }
 
-    const userId = msg.key.fromMe
-      ? jidNormalizedUser(sock.user.id)
-      : isGroup
-        ? await playerId(msg.key.participant, msg.key.participantAlt)
-        : await playerId(chat, msg.key.remoteJidAlt);
-    if (!userId) return;
-    if (bareMove && !bot.wantsBareMove(chat, userId, text.split(' ').pop())) return;
-
-    const mentions = await Promise.all((ctx?.mentionedJid || []).map((m) => playerId(m)));
-
     const now = Date.now();
     if (now - (lastCommandAt.get(userId) || 0) < SPAM_GAP_MS) return;
     lastCommandAt.set(userId, now);
 
-    const fetchMedia = (m) => () => downloadMediaMessage(m, 'buffer', {}, { logger, reuploadRequest: sock.updateMediaMessage });
-    const quotedMsg = quotedContent && {
-      key: { remoteJid: chat, id: ctx.stanzaId, participant: ctx.participant, fromMe: false },
-      message: quotedContent,
-    };
-    const attachments = {
-      self: mediaOf(content, fetchMedia({ ...msg, message: content })),
-      quoted: quotedMsg ? mediaOf(quotedContent, fetchMedia(quotedMsg)) : null,
-    };
-
-    const send = (reply) => sock.sendMessage(chat, toWhatsApp(reply), { quoted: msg });
-    const typing = () => sock.sendPresenceUpdate('composing', chat).catch(() => {});
-    await bot.handle(
-      {
-        userId,
-        userName: msg.pushName || undefined,
-        chatId: chat,
-        isGroup,
-        text,
-        mentions: mentions.filter(Boolean),
-        attachments,
-        typing,
-      },
-      send,
-    );
+    await bot.handle({ ...message, text }, send);
   }
 }
 

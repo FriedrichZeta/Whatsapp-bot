@@ -21,6 +21,9 @@ import { findFfmpeg } from './features/ffmpeg.js';
 import { clientFromConfig } from './features/ai.js';
 import { werewolfOptions } from './features/werewolf-setup.js';
 import { tictactoeOptions } from './features/tictactoe.js';
+import { createDb } from './core/db.js';
+import { createPlugins, loadPlugins } from './core/plugins.js';
+import { createFakeWa } from './core/fake-wa.js';
 
 const asIndex = process.argv.indexOf('--as');
 let user = asIndex > -1 ? process.argv[asIndex + 1] : 'you';
@@ -28,12 +31,38 @@ const GROUP = 'group';
 const store = new JsonStore(process.env.RPG_DATA_FILE || 'data/cli-players.json');
 const dl = config.downloads;
 const st = config.stickers;
+// In the terminal you ("you") are the bot owner and an admin of the pretend group.
+const cliConfig = { ...config, owners: [...config.owners, 'you'] };
+const wa = createFakeWa();
+wa.addMember(GROUP, 'you', 'admin');
+const aiClient = config.ai.enabled ? clientFromConfig(config.ai) : null;
+const plugins = config.plugins.enabled
+  ? createPlugins({
+    plugins: await loadPlugins(),
+    db: createDb({ file: process.env.BOT_DATA_FILE || 'data/cli-bot-db.json' }),
+    config: cliConfig,
+    wa,
+    sendTo: async (chatId, reply) => {
+      console.log(chatId === GROUP ? '\n[group]' : `\n[to ${chatId}]`);
+      await send(reply);
+    },
+    services: {
+      ai: aiClient,
+      aiModel: config.ai.model,
+      ffmpeg: () => findFfmpeg(dl.ffmpegPath),
+      rpgStore: store,
+      fetch: globalThis.fetch,
+    },
+  })
+  : null;
 const bot = createBot({
+  plugins,
+  config: cliConfig,
   game: createGame({ store, prefixes: config.prefixes }),
   downloader: dl.enabled ? createDownloader({ ...dl }) : null,
   stickers: st.enabled ? { ffmpeg: () => findFfmpeg(dl.ffmpegPath), ...st } : null,
   ai: config.ai.enabled
-    ? { ...config.ai, client: clientFromConfig(config.ai), ffmpeg: () => findFfmpeg(dl.ffmpegPath) }
+    ? { ...config.ai, client: aiClient, ffmpeg: () => findFfmpeg(dl.ffmpegPath) }
     : null,
   werewolf: werewolfOptions(config.werewolf, {
     send: async (chatId, text) => console.log(`\n${chatId === GROUP ? '[group]' : `[private to ${chatId}]`}\n${text}\n`),
@@ -68,14 +97,21 @@ function save(data, ext) {
 }
 
 async function send(reply) {
-  if (reply.text) return console.log(`\n${reply.text}\n`);
+  if (reply.text !== undefined && !reply.image && !reply.video) return console.log(`\n${reply.text}\n`);
+  if (reply.poll) return console.log(`\n📊 ${reply.poll.name}\n${reply.poll.values.map((v) => `◯ ${v}`).join('\n')}\n`);
+  if (reply.contact) return console.log(`\n👤 ${reply.contact.name}: +${reply.contact.number}\n`);
+  if (reply.document) return console.log(`\n📄 File saved to ${save(reply.document, (reply.fileName || 'file.bin').split('.').pop())}\n`);
   if (reply.sticker) {
     const where = save(reply.sticker, 'webp');
     const sound = reply.sound ? ` + sound ${save(reply.sound, 'ogg')}` : '';
     return console.log(`\n🎨 Sticker saved to ${where}${sound}\n`);
   }
+  if (reply.image && !Buffer.isBuffer(reply.image)) return console.log(`\n🖼️ Image: ${reply.image}\n${reply.caption || ''}\n`);
   if (reply.image) return console.log(`\n🖼️ Image saved to ${save(reply.image, 'png')}\n`);
   const file = reply.video || reply.audio;
+  if (Buffer.isBuffer(file)) {
+    return console.log(`\n📎 ${reply.video ? 'Video' : 'Audio'} saved to ${save(file, reply.video ? 'mp4' : reply.ptt ? 'ogg' : 'mp3')}\n`);
+  }
   const kind = reply.video ? (reply.asDocument ? 'Document' : 'Video') : 'Audio';
   console.log(`\n📎 ${kind} saved to ${save(file)}${reply.caption ? `\n${reply.caption}` : ''}\n`);
 }
@@ -103,8 +139,11 @@ rl.on('line', (line) => {
         text = text.slice(token.length).trim();
       }
       const mentions = (text.match(/@(\S+)/g) || []).map((m) => m.slice(1));
+      for (const m of [user, ...mentions]) if (!isPrivate && !wa.group(GROUP).members.has(m)) wa.addMember(GROUP, m);
       const attachments = { self: files[0] || null, quoted: files[1] || null };
-      await bot.handle({ userId: user, userName: user, chatId, isGroup: !isPrivate, text, mentions, attachments }, send);
+      const msg = { userId: user, userName: user, chatId, isGroup: !isPrivate, text, mentions, attachments, key: { id: String(Date.now()) } };
+      if (await bot.observe(msg, send)) return;
+      await bot.handle(msg, send);
     })
     .catch((err) => console.error(err.message))
     .finally(() => rl.prompt());

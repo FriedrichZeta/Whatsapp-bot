@@ -16,9 +16,8 @@ import { JsonStore } from './game/storage.js';
 const logger = pino({ level: process.env.LOG_LEVEL || 'silent' });
 const game = createGame({ store: new JsonStore(config.dataFile), prefixes: config.prefixes });
 
-// Optional: link with an 8-digit pairing code instead of a QR code.
-// Set PHONE_NUMBER to the bot's number with country code, digits only (e.g. 6281234567890).
-const pairingNumber = (process.env.PHONE_NUMBER || '').replace(/\D/g, '');
+// Optional: link with an 8-digit pairing code instead of a QR code (set in config.js or PHONE_NUMBER).
+const pairingNumber = String(config.pairingNumber || '').replace(/\D/g, '');
 
 const lastCommandAt = new Map(); // simple anti-spam: one command per user every 1.5s
 const SPAM_GAP_MS = 1500;

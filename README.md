@@ -27,7 +27,7 @@ A QR code appears in the terminal. On the phone that will run the bot, open
 **WhatsApp → Linked devices → Link a device** and scan it. The login is saved in the `auth/`
 folder, so you only scan once.
 
-**Can't scan the QR code?** For example, if you're running it on the same phone. Use a pairing code instead:
+**Can't scan the QR code?** For example, if you're running it on the same phone. Set `pairingNumber` in `src/config.js`, or start it like this:
 
 ```bash
 PHONE_NUMBER=6281234567890 npm start
@@ -35,6 +35,19 @@ PHONE_NUMBER=6281234567890 npm start
 
 (Use the bot's own number, with country code and digits only.) Then in WhatsApp choose
 **Link a device → Link with phone number instead** and type the code shown.
+
+### On a hosting panel (Pterodactyl and similar)
+
+1. Create a server with a **Node.js** egg, using a **Node 20 or newer** Docker image.
+2. Get the files onto it, either:
+   - in **Startup**, set the Git repo address to this repo and the branch to the one you want, then reinstall, or
+   - download the repo as a ZIP from GitHub, upload it in **Files**, and unarchive it so `package.json` sits in the top folder.
+3. In **Startup**, set the main file to `src/index.js`. If there's a field for the start command, use `npm start`.
+4. In **Files**, edit `src/config.js` and set `pairingNumber: '6281234567890'` (the bot's own number,
+   country code, digits only). Panel consoles often show QR codes garbled, and the pairing code avoids that.
+5. Press **Start**. The egg installs packages, and the console prints an 8-digit pairing code.
+   In WhatsApp: **Linked devices → Link a device → Link with phone number instead**, and type the code.
+6. Wait for `✅ Connected`. From then on the bot restarts and reconnects by itself.
 
 > ⚠️ Baileys is not an official WhatsApp product. WhatsApp can ban numbers that behave like
 > bots, so use a spare number. The bot only replies to commands and has a built-in spam delay.

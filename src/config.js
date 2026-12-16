@@ -7,6 +7,11 @@ export const config = {
   // Where player progress is saved.
   dataFile: process.env.RPG_DATA_FILE || 'data/players.json',
 
+  // Link with an 8-digit pairing code instead of a QR code (best on panels / VPS).
+  // Put the bot's WhatsApp number here, with country code, digits only: '6281234567890'.
+  // Leave empty to use the QR code instead.
+  pairingNumber: process.env.PHONE_NUMBER || '',
+
   // Where the WhatsApp login session is stored (scan the QR code once).
   authFolder: process.env.RPG_AUTH_FOLDER || 'auth',
 

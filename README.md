@@ -11,6 +11,12 @@ A WhatsApp bot built on [Baileys](https://github.com/WhiskeySockets/Baileys) wit
 - **AI chat** with Claude: ask anything, ask about photos, and it remembers the conversation.
 - **Werewolf** 🐺, the group party game. Secret roles are sent privately, and the village votes in the group.
 - **Tic Tac Toe** ⭕ against a friend (with optional RPG coin bets) or against the bot.
+- **200+ more commands** in 12 menus (`!menu`): group admin tools (welcome, antilink, warns, tagall...),
+  quiz and party games (tebakkata, family100, hangman...), tools and image filters, voice effects, AI tools
+  (translate, read text from photos), fun commands, internet lookups (weather, sholat times, gempa...), more
+  download sites, and owner controls (premium, bans, broadcast...). Plus a life-sim side to the RPG: bank, jobs,
+  crime and jail, farms, stocks, marriage and houses.
+- **Daily limits and premium**, so heavy commands can't be abused.
 
 ```
 rpg hunt
@@ -61,6 +67,61 @@ To skip the question, put the number in `src/config.js` (`pairingNumber: '628123
 > bots, so use a spare number. The bot only replies to commands and has a built-in spam delay.
 >
 > 🔒 Never share or commit the `auth/` folder: it gives full access to the WhatsApp account.
+
+## Owner, limits and premium
+
+Put **your own number** (not the bot's) in `src/config.js` so the bot knows you're the owner:
+
+```js
+owners: ['6281234567890'],
+ownerName: 'Budi',
+botName: 'My Bot',
+```
+
+(or start it with `OWNER_NUMBERS=6281234567890 npm start`). Owners can use the owner menu (`!menu owner`) and
+have no limits.
+
+Commands marked 🎟️ in the menu (downloads, stickers, media tools, AI tools, internet lookups) use **1 limit**.
+Everyone gets `limits.daily` (25) a day, refilled at midnight UTC. A command that fails or was typed wrong
+doesn't use any. Premium users have no limit: give it with `!addprem @user 30` (days) or
+`!addprem @user permanent`. Extra limit for one person: `!addlimit @user 10`.
+
+Other owner tools: `!ban` / `!unban`, `!self` (only you can use the bot) / `!public`, `!globaloff <command>`,
+`!bc <text>` (broadcast to every group), `!join <link>`, `!leave`, `!listgc`, `!setbotname`, `!setppbot`,
+`!backup` (sends the data file to you privately), `!restart`, and `!addcode` for RPG redeem codes.
+
+Bot data (limits, premium, bans, group settings) is saved in `data/bot-db.json`.
+
+## All commands: the menu
+
+Type `!menu` to see the menus, `!menu <name>` for one menu, or `!menu <command>` to learn about one command:
+
+| Menu | What's in it |
+| --- | --- |
+| `!menu main` | `!owner`, `!ping`, `!limit`, `!daftar name.age`, `!myinfo`, `!afk`, `!report`, `!topuser` |
+| `!menu group` | `!kick`, `!add`, `!promote`, `!group open/close`, `!linkgc`, `!tagall`, `!hidetag`, `!warn`, `!welcome on`, `!setwelcome`, `!antilink on`, `!mutebot`, `!disable <command>`, `!poll`, `!topchat`, `!del` |
+| `!menu game` | `!tebakkata`, `!asahotak`, `!caklontong`, `!susunkata`, `!tebakbendera`, `!tebakibukota`, `!family100`, `!trivia`, `!math hard`, `!tebakangka`, `!hangman`, `!sambungkata`, `!rps`, `!topgame` + Tic Tac Toe and Werewolf |
+| `!menu fun` | `!cekganteng`, `!cekkhodam`, `!ship`, `!jodoh`, `!8ball`, `!siapa`, `!truth`, `!dare`, `!wyr`, `!pantun`, `!joke`, `!gombal`, `!zodiak`, `!pilih` |
+| `!menu tools` | `!calc`, `!qr`, `!fancy`, `!password`, `!remind 10m text`, `!resize`, `!blur`, `!grayscale`, `!tovideo`, `!mutevideo` |
+| `!menu audio` | reply to a voice note or song: `!bass`, `!nightcore`, `!robot`, `!tupai`, `!slow`, `!8d`, `!earrape`, `!cutaudio`, `!tomp3`, `!tovn` |
+| `!menu ai` | `!ai`, `!translate`, `!ocr`, `!describe`, `!summarize`, `!grammar`, `!explain` |
+| `!menu sticker` | `!sticker`, `!sa` (sound sticker), `!toimg`, `!take`, `!ttp`, `!attp`, `!brat` |
+| `!menu download` | `!yt`, `!play`, `!ig`, `!tt`, `!fb`, `!twitter`, `!soundcloud`, `!pinterest`, `!reddit`, `!spotify`, `!yts` |
+| `!menu internet` | `!cuaca`, `!sholat`, `!gempa`, `!wiki`, `!lirik`, `!anime`, `!whatanime`, `!quran`, `!libur`, `!crypto`, `!kurs`, `!shortlink` |
+| `!menu rpg` | the RPG (`rpg help` shows its full guide) |
+| `!menu owner` | owner controls (see above) |
+
+**Group admins:** the bot must be a group admin for kick/add/promote, opening/closing the group, the invite
+link and antilink deletes. `!mutebot on` makes the bot answer admins only; `!disable <command>` turns one
+command off in that group.
+
+**Quiz games:** start one, then just type the answer in the chat. `!hint` for a clue (smaller prize),
+`!nyerah` to give up. Winners get RPG coins if they have a hero.
+
+The internet commands use free public services (Open-Meteo, Wikipedia, lrclib, BMKG, Aladhan, Jikan,
+trace.moe, CoinGecko...), so they need no API keys. Not included on purpose: anything NSFW, fake receipts or
+chats, account generators, IP/number tracking, spam tools, link/captcha bypassers, pirated streaming, and
+running shell commands from chat.
 
 ## How to play
 
@@ -305,6 +366,13 @@ next command.
 **Casino:** `coinflip` (double or nothing) and `slots` (up to 20x). Bets are 10 to 50,000 coins. In the long run
 the house keeps a little.
 
+**Life:** a `bank` (deposit/withdraw, 1.5% daily interest, safe from robbers and dying), `jobs` (`apply`,
+`kerja` every 30 minutes, weekly `gajian`), `rob @user` (fail and you go to `jail`; `bail` to get out early,
+`sins` and `topdosa` track crime, the `polisi` job can `arrest` wanted players), `asuransi` against robbers,
+loans (`pinjam`/`bayar`), a `kebun` farm (`tanam`, `panen`), a `ternak` ranch (`collect`), the `saham` stock
+market, marriage (`nikah @user` with a ring, `terima`), houses (`rumah`) that pay rent, `airdrop` every 4 hours,
+`bulanan` monthly reward, `bounty` on other players and `redeem <code>`.
+
 Existing saves keep working: new fields are filled in automatically the next time a player uses a command.
 Guilds, the market and the lottery are saved in `data/players-world.json`, next to the player saves.
 
@@ -316,8 +384,27 @@ Guilds, the market and the lottery are saved in `data/players-world.json`, next 
   raid bosses, enhancing costs and casino payouts.
   Change numbers or add new ones here. No other code changes needed.
 - **`src/game/engine.js`**: the commands themselves. Each one is a `def([...names], (ctx) => reply)` block.
+- **`src/plugins/`**: every other command. Each file is a plugin, loaded automatically. To add your own, make
+  a new file there:
 
-Player saves are in `data/players.json`.
+  ```js
+  export default {
+    category: 'fun', // which menu it appears in
+    commands: [
+      {
+        name: 'hello', aliases: ['halo'], desc: 'Say hello', usage: '[name]',
+        limit: 0, // 1 = uses a daily limit; also: premium, owner, group, admin, botAdmin
+        async run(ctx) {
+          await ctx.reply(`👋 Hello, ${ctx.text || ctx.userName}!`);
+        },
+      },
+    ],
+  };
+  ```
+
+  See the top of `src/core/plugins.js` for everything a command can use. Delete a file to remove its commands.
+
+Player saves are in `data/players.json`, bot data in `data/bot-db.json`.
 
 ## Testing without WhatsApp
 
@@ -327,7 +414,7 @@ npm run play -- --as alice   # play as a second player (mention with @alice)
 npm test                     # run the tests, including a balance check that every boss is beatable
 ```
 
-In the terminal you are in a pretend group chat. Switch players with `/as <name>`, and start a line with `dm `
+In the terminal you are the owner and an admin of a pretend group chat. Switch players with `/as <name>`, and start a line with `dm `
 to message the bot privately. That is enough to play a whole game of Werewolf on your own:
 
 ```
@@ -355,6 +442,14 @@ src/
   bot.js          Sends each command to the right feature
   cli.js          Terminal version for testing
   config.js       Settings
+  core/
+    plugins.js    Loads src/plugins, checks limits/premium/admin/owner, runs commands
+    menu.js       The !menu pages
+    db.js         Bot data: users (limit, premium, ban, AFK), groups (welcome, antilink, warns), settings
+    wa.js         Replies → WhatsApp messages, and group tools (kick, promote, settings...)
+    fake-wa.js    Pretend WhatsApp for the terminal and tests
+  plugins/        All the menu commands: group-*, games-*, tools-*, audio-*, ai-*, fun-*,
+                  internet-*, download-*, main-*, owner-* (lib/ = helpers, data/ = question banks)
   features/
     ai.js         AI chat with Claude
     downloader.js yt-dlp setup and downloading
@@ -369,7 +464,8 @@ src/
   game/
     engine.js     Core commands (hunt, dungeon, shop, craft...), rewards and hunt events
     commands/     Classes & enhancing & rebirth, pets, quests & chests, raids, casino,
-                  guilds, market, lottery, cooking
+                  guilds, market, lottery, cooking, bank & loans, jobs, crime, farm & ranch,
+                  stocks, marriage & houses
     quests.js     Daily quest logic
     achievements.js  Achievement list
     data.js       Game content
@@ -377,5 +473,6 @@ src/
     combat.js     Fight simulation
     format.js     Text helpers
     storage.js    Saving players to JSON
-test/             Tests
+assets/fonts/     Free font for text stickers (Liberation Sans, SIL OFL)
+test/             Tests (test/helpers/harness.js runs plugins without WhatsApp)
 ```

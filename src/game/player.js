@@ -1,5 +1,5 @@
 import {
-  ITEMS, PLAYER_BASE, PER_LEVEL, MINUTE, CLASSES, PETS, REBIRTH, ENHANCE,
+  ITEMS, PLAYER_BASE, PER_LEVEL, MINUTE, CLASSES, PETS, REBIRTH, ENHANCE, HOUSES, FARM,
 } from './data.js';
 
 export function newPlayer(id, name, now) {
@@ -25,7 +25,9 @@ export function newPlayer(id, name, now) {
 export function normalize(p) {
   p.stats = {
     kills: 0, deaths: 0, bosses: 0, duelsWon: 0, quests: 0, raids: 0, boxes: 0, hatched: 0, gambleWins: 0,
-    cooked: 0, marketSales: 0, lotteryWins: 0, events: 0, ...p.stats,
+    cooked: 0, marketSales: 0, lotteryWins: 0, events: 0,
+    shifts: 0, robs: 0, robFails: 0, jailed: 0, arrests: 0, harvested: 0, collected: 0, stockTrades: 0, airdrops: 0,
+    bountiesClaimed: 0, ...p.stats,
   };
   p.equipped.accessory ??= null;
   p.class ??= null;
@@ -43,6 +45,20 @@ export function normalize(p) {
   p.guild ??= null;
   p.streak ??= { count: 0, last: 0 };
   p.quests ??= null;
+  // life sim (bank, jobs, crime, farm, family...)
+  p.bank ??= { balance: 0, level: 1, lastInterest: 0 };
+  p.job ??= null; // { id, level, xp, since }
+  p.crime ??= { wanted: 0, lastDecay: 0, sins: 0, jailUntil: 0, protectedUntil: 0 };
+  p.insuranceUntil ??= 0;
+  p.loan ??= null; // { owed, principal, takenAt, due, late }
+  p.farm ??= { plots: Array(FARM.startPlots).fill(null) };
+  p.ranch ??= {}; // type -> { count, last, fedUntil }
+  p.stocks ??= {}; // code -> { shares, cost }
+  p.partner ??= null;
+  p.marriedAt ??= 0;
+  p.house ??= null;
+  p.lastRent ??= 0;
+  p.lastActive ??= p.createdAt || 0;
   return p;
 }
 
@@ -136,7 +152,8 @@ export function regen(p, now) {
     p.lastRegen = now;
     return;
   }
-  const perMinute = Math.max(1, Math.round(max * 0.02));
+  const houseBonus = p.house ? HOUSES[p.house]?.regen || 0 : 0;
+  const perMinute = Math.max(1, Math.round(max * 0.02 * (1 + houseBonus)));
   const gain = Math.floor(((now - p.lastRegen) / MINUTE) * perMinute);
   if (gain > 0) {
     p.hp = Math.min(max, p.hp + gain);

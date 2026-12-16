@@ -173,6 +173,31 @@ export const ITEMS = {
   fish_stew: { name: 'Fish Stew', emoji: '🍲', type: 'food', desc: 'Heals 30% HP, +50% XP for 30 min', cook: { fish: 5, wood: 2 }, food: { heal: 0.3, buffs: [{ stat: 'xp', amount: 0.5, minutes: 30 }] } },
   hearty_pie: { name: 'Hearty Pie', emoji: '🥧', type: 'food', desc: 'Heals all HP, +50% coins for 30 min', cook: { wood: 4, slime_gel: 6, fish: 3 }, food: { heal: 1, buffs: [{ stat: 'coins', amount: 0.5, minutes: 30 }] } },
   golden_feast: { name: 'Golden Feast', emoji: '🍱', type: 'food', desc: 'Heals all HP, double luck and +50% XP for 1 hour', cook: { golden_fish: 1, fish: 6, wood: 3 }, food: { heal: 1, buffs: [{ stat: 'luck', amount: 1, minutes: 60 }, { stat: 'xp', amount: 0.5, minutes: 60 }] } },
+
+  // Made from farm crops and ranch products.
+  fried_rice: { name: 'Fried Rice', emoji: '🍛', type: 'food', desc: 'Heals 60% HP, +30% coins for 30 min', cook: { rice: 4, egg: 1, chili: 1 }, food: { heal: 0.6, buffs: [{ stat: 'coins', amount: 0.3, minutes: 30 }] } },
+  corn_soup: { name: 'Corn Soup', emoji: '🥣', type: 'food', desc: 'Heals 40% HP, +30% XP for 30 min', cook: { corn: 3, milk: 1 }, food: { heal: 0.4, buffs: [{ stat: 'xp', amount: 0.3, minutes: 30 }] } },
+  omelette: { name: 'Omelette', emoji: '🍳', type: 'food', desc: 'Heals 50% HP', cook: { egg: 3, tomato: 1 }, food: { heal: 0.5 } },
+
+  // Farming: seeds are planted with `plant`, crops come back with `harvest` (see SEEDS below).
+  rice_seed: { name: 'Rice Seed', emoji: '🌱', type: 'seed', buy: 10, desc: 'Grows into rice in 30m' },
+  corn_seed: { name: 'Corn Seed', emoji: '🌱', type: 'seed', buy: 20, desc: 'Grows into corn in 1h' },
+  tomato_seed: { name: 'Tomato Seed', emoji: '🌱', type: 'seed', buy: 35, desc: 'Grows into tomatoes in 2h' },
+  chili_seed: { name: 'Chili Seed', emoji: '🌱', type: 'seed', buy: 60, desc: 'Grows into chilies in 4h' },
+  melon_seed: { name: 'Watermelon Seed', emoji: '🌱', type: 'seed', buy: 120, desc: 'Grows into watermelons in 8h' },
+  durian_seed: { name: 'Durian Seed', emoji: '🌱', type: 'seed', buy: 250, desc: 'Grows into durians in 24h' },
+  rice: { name: 'Rice', emoji: '🌾', type: 'crop', sell: 6 },
+  corn: { name: 'Corn', emoji: '🌽', type: 'crop', sell: 12 },
+  tomato: { name: 'Tomato', emoji: '🍅', type: 'crop', sell: 18 },
+  chili: { name: 'Chili', emoji: '🌶️', type: 'crop', sell: 30 },
+  watermelon: { name: 'Watermelon', emoji: '🍉', type: 'crop', sell: 110 },
+  durian: { name: 'Durian', emoji: '🥭', type: 'crop', sell: 380 },
+  // Ranch products (see ANIMALS below).
+  egg: { name: 'Egg', emoji: '🥚', type: 'crop', sell: 15 },
+  milk: { name: 'Milk', emoji: '🥛', type: 'crop', sell: 150 },
+  goat_milk: { name: 'Goat Milk', emoji: '🍼', type: 'crop', sell: 60 },
+  wool: { name: 'Wool', emoji: '🧶', type: 'crop', sell: 160 },
+  wedding_ring: { name: 'Wedding Ring', emoji: '💍', type: 'special', buy: 5000, desc: 'Needed to propose with `marry`' },
 };
 
 // What chop / fish / mine give. Amount is 1-3 plus (area - 1).
@@ -285,3 +310,133 @@ export const LOTTERY = { price: 100, maxTickets: 100, seed: 1000, potShare: 0.9 
 // ---------- random events while hunting ----------
 export const HUNT_EVENT_CHANCE = 0.1;
 export const HUNT_EVENTS = { treasure: 30, chest: 20, spring: 25, trap: 20, nest: 5 }; // relative weights
+
+// =====================================================================
+// Life sim: bank, jobs, crime, loans, farming, ranching, stocks, family
+// =====================================================================
+
+// ---------- bank ----------
+// Money in the bank can't be robbed or lost when you die. Interest is paid once a day, when you next play.
+export const BANK = {
+  maxLevel: 15,
+  capacity: (level) => 5000 * level * level, // 5k, 20k, 45k ... 1.125M
+  upgradeCost: (level) => 2500 * level * level, // to go from `level` to level + 1, paid from your wallet
+  interest: 0.015, // 1.5% a day
+  interestCap: (level) => 300 * level, // most interest paid in one day
+  maxDays: 30, // interest days counted when you come back after a long break
+};
+
+// ---------- jobs ----------
+// pay is per shift (30 min cooldown); it grows with job level and your highest area.
+export const JOB = {
+  shiftCooldown: 30 * MINUTE,
+  salaryCooldown: 7 * DAY,
+  switchCooldown: HOUR, // wait after resigning before applying again
+  maxLevel: 10,
+  xpToNext: (level) => 40 * level,
+  levelBonus: 0.15, // +15% pay per job level
+  areaBonus: 0.5, // +50% pay per area unlocked past the first
+  salaryShifts: 6, // the weekly salary is worth this many shifts
+};
+export const JOBS = {
+  ojek: { name: 'Ojek Driver', emoji: '🛵', pay: 40, minLevel: 1, desc: 'Take passengers around town on your motorbike' },
+  mulung: { name: 'Scavenger', emoji: '♻️', pay: 25, minLevel: 1, desc: 'Low pay, but you find useful things', perk: 'Finds items every shift' },
+  petani: { name: 'Farmer', emoji: '👨‍🌾', pay: 30, minLevel: 1, desc: 'Work the fields', perk: 'Crops grow 25% faster and give +1 each' },
+  nelayan: { name: 'Fisher', emoji: '🎣', pay: 30, minLevel: 1, desc: 'Sail out at dawn', perk: '+2 fish whenever you fish' },
+  nguli: { name: 'Builder', emoji: '👷', pay: 55, minLevel: 3, desc: 'Hard work on construction sites', perk: 'Sometimes brings home wood or ore' },
+  taxi: { name: 'Taxi Driver', emoji: '🚕', pay: 70, minLevel: 8, desc: 'A real car and better fares' },
+  polisi: { name: 'Police Officer', emoji: '👮', pay: 60, minLevel: 10, desc: 'Keep the streets safe', perk: 'Can `arrest` wanted players for a reward' },
+  dokter: { name: 'Doctor', emoji: '🩺', pay: 90, minLevel: 15, desc: 'Heal the town', perk: 'Potions cost 40% less' },
+  programmer: { name: 'Programmer', emoji: '💻', pay: 120, minLevel: 20, desc: 'Write code, drink coffee' },
+};
+export const DOCTOR_POTION_DISCOUNT = 0.4;
+
+// ---------- crime ----------
+export const CRIME = {
+  robCooldown: 30 * MINUTE,
+  robMinLevel: 3,
+  minWallet: 100, // targets with less are not worth robbing
+  stealMin: 0.1, // share of the target's wallet taken
+  stealMax: 0.25,
+  stealCap: (maxArea) => 3000 * maxArea,
+  newbieProtection: 24 * HOUR, // new heroes can't be robbed
+  victimProtection: 2 * HOUR, // after being robbed
+  jailBase: 30 * MINUTE,
+  jailPerWanted: 10 * MINUTE,
+  jailMax: 3 * HOUR,
+  finePct: 0.15, // of the robber's wallet on a failed robbery, at least fineMin
+  fineMin: 50,
+  bailPerMinute: 15, // × highest area
+  wantedMax: 10,
+  wantedDecay: 6 * HOUR, // one wanted level drops every 6 hours
+  arrestCooldown: 30 * MINUTE,
+  arrestReward: 150, // × wanted level × highest area of the officer
+  bountyMin: 100,
+};
+
+// ---------- insurance ----------
+export const INSURANCE = { pricePerDay: 250, maxDays: 30 }; // price × highest area
+
+// ---------- loans ----------
+export const LOAN = {
+  perLevel: 500,
+  max: 100000,
+  interest: 0.1, // added when you borrow
+  term: 3 * DAY,
+  latePenalty: 0.1, // added once when the loan becomes overdue
+};
+
+// ---------- reward claims ----------
+export const AIRDROP_COOLDOWN = 4 * HOUR;
+export const MONTHLY_COOLDOWN = 30 * DAY;
+
+// ---------- farming ----------
+// grow in ms, yield [min, max].
+export const SEEDS = {
+  rice_seed: { crop: 'rice', grow: 30 * MINUTE, yield: [3, 5] },
+  corn_seed: { crop: 'corn', grow: HOUR, yield: [3, 5] },
+  tomato_seed: { crop: 'tomato', grow: 2 * HOUR, yield: [4, 6] },
+  chili_seed: { crop: 'chili', grow: 4 * HOUR, yield: [4, 6] },
+  melon_seed: { crop: 'watermelon', grow: 8 * HOUR, yield: [2, 4] },
+  durian_seed: { crop: 'durian', grow: DAY, yield: [2, 3] },
+};
+export const FARM = {
+  startPlots: 3,
+  maxPlots: 8,
+  plotCost: (plots) => 1500 * (plots - 2) ** 2, // price of the next plot when you own `plots`
+  farmerSpeed: 0.75,
+};
+
+// ---------- ranch ----------
+// Each animal makes one product every `every` ms while it is fed. Products pile up to `store` batches.
+export const ANIMALS = {
+  chicken: { name: 'Chicken', emoji: '🐔', price: 1000, product: 'egg', every: 2 * HOUR, feed: 10 },
+  goat: { name: 'Goat', emoji: '🐐', price: 3000, product: 'goat_milk', every: 3 * HOUR, feed: 30 },
+  sheep: { name: 'Sheep', emoji: '🐑', price: 5000, product: 'wool', every: 6 * HOUR, feed: 40 },
+  cow: { name: 'Cow', emoji: '🐄', price: 8000, product: 'milk', every: 4 * HOUR, feed: 50 },
+};
+export const RANCH = { maxPerType: 10, store: 12, fedFor: DAY };
+
+// ---------- stocks ----------
+// Prices move every `tick` by a random walk that drifts back toward the base price.
+export const STOCK_TICK = 30 * MINUTE;
+export const STOCK_FEE = 0.01;
+export const STOCKS = {
+  KOPI: { name: 'Kopi Senja Corp', emoji: '☕', base: 100, vol: 0.03 },
+  TANI: { name: 'Sawah Makmur Agro', emoji: '🌾', base: 50, vol: 0.025 },
+  TECH: { name: 'Bytewave Tech', emoji: '💻', base: 500, vol: 0.05 },
+  MINE: { name: 'Batu Mulia Mining', emoji: '⛏️', base: 250, vol: 0.04 },
+  NAGA: { name: 'Naga Logistics', emoji: '🚚', base: 180, vol: 0.03 },
+  SLIM: { name: 'Slime Industries', emoji: '🟢', base: 20, vol: 0.08 },
+};
+
+// ---------- family ----------
+export const MARRIAGE = { proposalTime: HOUR, divorceCost: 2500, coupleBonus: 0.05, activeWindow: DAY };
+// rent: coins a day (collected when you play), regen: faster HP regen.
+export const HOUSES = {
+  hut: { name: 'Bamboo Hut', emoji: '🛖', price: 5000, rent: 120, regen: 0.25 },
+  house: { name: 'Family House', emoji: '🏠', price: 25000, rent: 600, regen: 0.5 },
+  villa: { name: 'Villa', emoji: '🏡', price: 100000, rent: 2400, regen: 0.75 },
+  mansion: { name: 'Mansion', emoji: '🏰', price: 400000, rent: 9000, regen: 1 },
+};
+export const HOUSE_RENT_MAX_DAYS = 7;

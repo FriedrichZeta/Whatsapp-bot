@@ -1,4 +1,4 @@
-node_modules/
+node_modules
 # WhatsApp login session: never commit this, it gives full access to the account
 auth/
 # Player save data

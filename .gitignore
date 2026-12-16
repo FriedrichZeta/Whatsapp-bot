@@ -2,7 +2,7 @@ node_modules
 # WhatsApp login session: never commit this, it gives full access to the account
 auth/
 # Player save data
-data/
+/data/
 # Downloaded yt-dlp program
 bin/
 # Login cookies for YouTube/Instagram: private, never commit

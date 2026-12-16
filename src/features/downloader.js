@@ -1,9 +1,11 @@
 // Downloads videos and audio with yt-dlp (https://github.com/yt-dlp/yt-dlp).
 // yt-dlp is fetched automatically the first time, so nothing needs installing by hand.
-import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { findFfmpeg as locateFfmpeg, run, works } from './ffmpeg.js';
+
+export { run };
 
 const RELEASES = 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/';
 
@@ -25,34 +27,6 @@ function detectMusl() {
     return false;
   }
 }
-
-/** Runs a program and collects its output. */
-export function run(cmd, args, { timeoutMs = 10 * 60 * 1000 } = {}) {
-  return new Promise((resolve) => {
-    let stdout = '';
-    let stderr = '';
-    let child;
-    try {
-      child = spawn(cmd, args, { windowsHide: true });
-    } catch (err) {
-      resolve({ code: -1, stdout, stderr: String(err) });
-      return;
-    }
-    const timer = setTimeout(() => child.kill('SIGKILL'), timeoutMs);
-    child.stdout.on('data', (d) => (stdout += d));
-    child.stderr.on('data', (d) => (stderr += d));
-    child.on('error', (err) => {
-      clearTimeout(timer);
-      resolve({ code: -1, stdout, stderr: String(err) });
-    });
-    child.on('close', (code) => {
-      clearTimeout(timer);
-      resolve({ code, stdout, stderr });
-    });
-  });
-}
-
-const works = async (cmd, args = ['--version']) => (await run(cmd, args, { timeoutMs: 20000 })).code === 0;
 
 /** Turns yt-dlp's error output into a message a WhatsApp user can understand. */
 export function friendlyError(stderr = '') {
@@ -79,20 +53,7 @@ export function createDownloader({ binDir = 'bin', ytDlpPath = '', ffmpegPath = 
 
   async function findFfmpeg() {
     if (ffmpeg !== undefined) return ffmpeg;
-    const candidates = [ffmpegPath, 'ffmpeg'];
-    try {
-      const mod = await import('ffmpeg-static');
-      if (mod.default) candidates.push(mod.default);
-    } catch {
-      // ffmpeg-static is optional
-    }
-    ffmpeg = null;
-    for (const c of candidates.filter(Boolean)) {
-      if (await works(c, ['-version'])) {
-        ffmpeg = c;
-        break;
-      }
-    }
+    ffmpeg = await locateFfmpeg(ffmpegPath);
     log.log?.(ffmpeg ? `🎞️ ffmpeg found: ${ffmpeg}` : '🎞️ ffmpeg not found: videos limited to lower quality, audio sent as m4a.');
     return ffmpeg;
   }

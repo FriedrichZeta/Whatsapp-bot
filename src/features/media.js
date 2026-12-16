@@ -1,4 +1,5 @@
 // Download commands: YouTube, Instagram, TikTok and any other site yt-dlp supports.
+import { createLimiter } from './limit.js';
 
 const isUrl = (s) => /^https?:\/\/\S+$/i.test(s || '');
 const SITES = {
@@ -27,20 +28,8 @@ const ALIASES = {
 
 export function createMediaCommands({ downloader, maxVideoMB = 64, maxConcurrent = 2, maxSongMinutes = 20 }) {
   const busyUsers = new Set();
-  let running = 0;
-  const waiting = [];
-
   // Only a couple of downloads at once, so a busy group can't overload the server.
-  async function withSlot(fn) {
-    if (running >= maxConcurrent) await new Promise((r) => waiting.push(r));
-    running += 1;
-    try {
-      return await fn();
-    } finally {
-      running -= 1;
-      waiting.shift()?.();
-    }
-  }
+  const withSlot = createLimiter(maxConcurrent);
 
   const resolve = (name) => (COMMANDS[name] ? name : ALIASES[name]) || null;
 

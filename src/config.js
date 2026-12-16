@@ -34,6 +34,16 @@ export const config = {
     ffmpegPath: '',
   },
 
+  // ---------- Stickers ----------
+  stickers: {
+    enabled: true,
+    // Pack name shown on stickers the bot makes. The author is the person who asked,
+    // unless they type their own: !sticker Pack | Author
+    packName: 'WhatsApp Bot',
+    // Animated stickers use at most this many seconds of the video.
+    maxSeconds: 8,
+  },
+
   // Let the bot's own number play too (messages you send from the bot's phone).
   allowSelf: true,
 

@@ -1,5 +1,6 @@
-// Routes each command to the right feature: downloads or the RPG game.
+// Routes each command to the right feature: downloads, stickers or the RPG game.
 import { createMediaCommands } from './features/media.js';
+import { createStickerCommands } from './features/stickers.js';
 
 const HELP = new Set(['help', 'h', 'commands', 'menu']);
 
@@ -17,13 +18,15 @@ export function parseCommand(text, prefixes) {
  * @param {object} opts
  * @param {{handle: Function}} opts.game
  * @param {{download: Function}} [opts.downloader] leave out to turn downloads off
+ * @param {{ffmpeg: () => Promise<string|null>, packName?: string}} [opts.stickers] leave out to turn stickers off
  * @param {string[]} opts.prefixes
  */
-export function createBot({ game, downloader, prefixes, mediaOptions = {} }) {
+export function createBot({ game, downloader, stickers, prefixes, mediaOptions = {} }) {
   const media = downloader ? createMediaCommands({ downloader, ...mediaOptions }) : null;
+  const stickerCmds = stickers ? createStickerCommands(stickers) : null;
 
   /**
-   * @param {{userId, userName, text, mentions}} msg
+   * @param {{userId, userName, text, mentions, attachments?}} msg
    * @param {(reply: object) => Promise<void>} send
    * @returns {Promise<boolean>} whether the message was a command
    */
@@ -35,11 +38,18 @@ export function createBot({ game, downloader, prefixes, mediaOptions = {} }) {
       await media.run(cmd.name, cmd.rest, msg.userId, send, cmd.prefix);
       return true;
     }
+    if (stickerCmds?.has(cmd.name)) {
+      await stickerCmds.run(cmd.name, cmd.rest, msg, send, cmd.prefix);
+      return true;
+    }
 
     const reply = game.handle(msg);
     if (!reply) return false;
     let text = reply.text;
-    if (media && HELP.has(cmd.name)) text += `\n\n${media.helpText(cmd.prefix)}`;
+    if (HELP.has(cmd.name)) {
+      if (stickerCmds) text += `\n\n${stickerCmds.helpText(cmd.prefix)}`;
+      if (media) text += `\n\n${media.helpText(cmd.prefix)}`;
+    }
     await send({ text });
     return true;
   }

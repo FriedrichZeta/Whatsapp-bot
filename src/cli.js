@@ -2,7 +2,11 @@
 //   npm run play                  -> plays as "you"
 //   npm run play -- --as alice    -> plays as another player
 // Mention other players with @their-id, e.g. "rpg duel @alice".
-// Downloads are saved to the downloads/ folder.
+// Attach files by starting the line with +path. The first is "sent with" the command,
+// a second one is the message being "replied to":
+//   +cat.jpg !sticker             -> photo with caption !sticker
+//   +cat.jpg +song.mp3 !sa        -> photo with caption !sa, replying to a song
+// Anything the bot sends back (videos, stickers, images) is saved to downloads/.
 import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
@@ -11,25 +15,55 @@ import { createBot } from './bot.js';
 import { createGame } from './game/engine.js';
 import { JsonStore } from './game/storage.js';
 import { createDownloader } from './features/downloader.js';
+import { findFfmpeg } from './features/ffmpeg.js';
 
 const asIndex = process.argv.indexOf('--as');
 const user = asIndex > -1 ? process.argv[asIndex + 1] : 'you';
 const store = new JsonStore(process.env.RPG_DATA_FILE || 'data/cli-players.json');
 const dl = config.downloads;
+const st = config.stickers;
 const bot = createBot({
   game: createGame({ store, prefixes: config.prefixes }),
   downloader: dl.enabled ? createDownloader({ ...dl }) : null,
+  stickers: st.enabled ? { ffmpeg: () => findFfmpeg(dl.ffmpegPath), ...st } : null,
   prefixes: config.prefixes,
   mediaOptions: dl,
 });
 
+const TYPES = {
+  image: /\.(jpe?g|png|bmp)$/i,
+  video: /\.(mp4|mov|mkv|webm|gif|avi)$/i,
+  sticker: /\.webp$/i,
+  audio: /\.(mp3|m4a|ogg|opus|wav|aac|flac)$/i,
+};
+function attach(file) {
+  const type = Object.keys(TYPES).find((t) => TYPES[t].test(file));
+  if (!type) throw new Error(`Don't know what kind of file ${file} is`);
+  return { type, size: fs.statSync(file).size, download: async () => fs.readFileSync(file) };
+}
+
+let saved = 0;
+/** Saves a Buffer (with the given extension) or copies a file, into downloads/. */
+function save(data, ext) {
+  fs.mkdirSync('downloads', { recursive: true });
+  const isBuf = Buffer.isBuffer(data);
+  const dest = path.join('downloads', `bot-${Date.now()}-${saved++}${isBuf ? `.${ext}` : path.extname(data)}`);
+  if (isBuf) fs.writeFileSync(dest, data);
+  else fs.copyFileSync(data, dest);
+  return dest;
+}
+
 async function send(reply) {
   if (reply.text) return console.log(`\n${reply.text}\n`);
+  if (reply.sticker) {
+    const where = save(reply.sticker, 'webp');
+    const sound = reply.sound ? ` + sound ${save(reply.sound, 'ogg')}` : '';
+    return console.log(`\n🎨 Sticker saved to ${where}${sound}\n`);
+  }
+  if (reply.image) return console.log(`\n🖼️ Image saved to ${save(reply.image, 'png')}\n`);
   const file = reply.video || reply.audio;
-  fs.mkdirSync('downloads', { recursive: true });
-  const dest = path.join('downloads', path.basename(file));
-  fs.copyFileSync(file, dest);
-  console.log(`\n📎 ${reply.video ? (reply.asDocument ? 'Document' : 'Video') : 'Audio'} saved to ${dest}${reply.caption ? `\n${reply.caption}` : ''}\n`);
+  const kind = reply.video ? (reply.asDocument ? 'Document' : 'Video') : 'Audio';
+  console.log(`\n📎 ${kind} saved to ${save(file)}${reply.caption ? `\n${reply.caption}` : ''}\n`);
 }
 
 console.log(`Playing as "${user}". Type "rpg help" (or "!help"). Ctrl+C to quit.\n`);
@@ -37,10 +71,20 @@ const rl = readline.createInterface({ input: process.stdin, output: process.stdo
 let pending = Promise.resolve();
 rl.prompt();
 rl.on('line', (line) => {
-  const mentions = (line.match(/@(\S+)/g) || []).map((m) => m.slice(1));
   pending = pending
-    .then(() => bot.handle({ userId: user, userName: user, text: line.trim(), mentions }, send))
-    .catch((err) => console.error(err))
+    .then(async () => {
+      const files = [];
+      let text = line.trim();
+      while (text.startsWith('+')) {
+        const [token] = text.split(/\s+/);
+        files.push(attach(token.slice(1)));
+        text = text.slice(token.length).trim();
+      }
+      const mentions = (text.match(/@(\S+)/g) || []).map((m) => m.slice(1));
+      const attachments = { self: files[0] || null, quoted: files[1] || null };
+      await bot.handle({ userId: user, userName: user, text, mentions, attachments }, send);
+    })
+    .catch((err) => console.error(err.message))
     .finally(() => rl.prompt());
 });
 rl.on('close', () => pending.then(() => process.exit(0)));

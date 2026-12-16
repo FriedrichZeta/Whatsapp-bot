@@ -2,9 +2,11 @@
 import makeWASocket, {
   Browsers,
   DisconnectReason,
+  downloadMediaMessage,
   fetchLatestBaileysVersion,
   getContentType,
   jidNormalizedUser,
+  normalizeMessageContent,
   useMultiFileAuthState,
 } from 'baileys';
 import pino from 'pino';
@@ -14,6 +16,7 @@ import { createBot } from './bot.js';
 import { createGame } from './game/engine.js';
 import { JsonStore } from './game/storage.js';
 import { createDownloader } from './features/downloader.js';
+import { findFfmpeg } from './features/ffmpeg.js';
 
 const logger = pino({ level: process.env.LOG_LEVEL || 'silent' });
 const game = createGame({ store: new JsonStore(config.dataFile), prefixes: config.prefixes });
@@ -22,9 +25,13 @@ const dl = config.downloads;
 const downloader = dl.enabled
   ? createDownloader({ maxMB: dl.maxMB, cookiesFile: dl.cookiesFile, ytDlpPath: dl.ytDlpPath, ffmpegPath: dl.ffmpegPath })
   : null;
+const st = config.stickers;
 const bot = createBot({
   game,
   downloader,
+  stickers: st.enabled
+    ? { ffmpeg: () => findFfmpeg(dl.ffmpegPath), packName: st.packName, maxSeconds: st.maxSeconds }
+    : null,
   prefixes: config.prefixes,
   mediaOptions: { maxVideoMB: dl.maxVideoMB, maxConcurrent: dl.maxConcurrent, maxSongMinutes: dl.maxSongMinutes },
 });
@@ -39,6 +46,8 @@ const MIME_VIDEO = 'video/mp4';
 /** Turns a reply from bot.js into a Baileys message. */
 function toWhatsApp(reply) {
   if (reply.text) return { text: reply.text };
+  if (reply.sticker) return reply.sound ? { sticker: reply.sticker, sound: reply.sound } : { sticker: reply.sticker };
+  if (reply.image) return { image: reply.image, caption: reply.caption };
   if (reply.audio) return { audio: { url: reply.audio }, mimetype: reply.mimetype };
   if (reply.video && reply.asDocument) {
     return { document: { url: reply.video }, mimetype: MIME_VIDEO, fileName: reply.fileName, caption: reply.caption };
@@ -48,18 +57,30 @@ function toWhatsApp(reply) {
 }
 const SPAM_GAP_MS = 1500;
 
-function textOf(message) {
-  if (!message) return '';
-  const type = getContentType(message);
-  const m = message[type];
-  if (type === 'conversation') return message.conversation || '';
+// Messages can be wrapped (disappearing, view-once, sound stickers...). This unwraps them.
+const contentOf = (message) => normalizeMessageContent(message) || null;
+
+function textOf(content) {
+  if (!content) return '';
+  const type = getContentType(content);
+  if (type === 'conversation') return content.conversation || '';
+  const m = content[type];
   return m?.text || m?.caption || '';
 }
 
-function mentionsOf(message) {
-  if (!message) return [];
-  const m = message[getContentType(message)];
-  return m?.contextInfo?.mentionedJid || [];
+const contextOf = (content) => (content ? content[getContentType(content)]?.contextInfo : null) || null;
+
+const MEDIA_TYPES = { imageMessage: 'image', videoMessage: 'video', stickerMessage: 'sticker', audioMessage: 'audio' };
+
+/** Describes the photo/video/sticker/audio in a message, with a function to download it. */
+function mediaOf(content, download) {
+  if (!content) return null;
+  const ctype = getContentType(content);
+  const m = content[ctype];
+  let type = MEDIA_TYPES[ctype];
+  if (!type && ctype === 'documentMessage') type = (m?.mimetype || '').split('/')[0]; // files sent as documents
+  if (!['image', 'video', 'sticker', 'audio'].includes(type)) return null;
+  return { type, size: Number(m.fileLength || 0), download };
 }
 
 async function start() {
@@ -140,7 +161,8 @@ async function start() {
     if (msg.key.fromMe && !config.allowSelf) return;
     if (config.allowedChats.length && !config.allowedChats.includes(chat)) return;
 
-    const text = textOf(msg.message).trim();
+    const content = contentOf(msg.message);
+    const text = textOf(content).trim();
     // Only look at messages that start with a command prefix; normal chat is ignored.
     if (!config.prefixes.some((p) => text.toLowerCase().startsWith(p))) return;
 
@@ -152,14 +174,29 @@ async function start() {
         : await playerId(chat, msg.key.remoteJidAlt);
     if (!userId) return;
 
-    const mentions = await Promise.all(mentionsOf(msg.message).map((m) => playerId(m)));
+    const ctx = contextOf(content);
+    const mentions = await Promise.all((ctx?.mentionedJid || []).map((m) => playerId(m)));
 
     const now = Date.now();
     if (now - (lastCommandAt.get(userId) || 0) < SPAM_GAP_MS) return;
     lastCommandAt.set(userId, now);
 
+    const fetchMedia = (m) => () => downloadMediaMessage(m, 'buffer', {}, { logger, reuploadRequest: sock.updateMediaMessage });
+    const quotedContent = contentOf(ctx?.quotedMessage);
+    const quotedMsg = quotedContent && {
+      key: { remoteJid: chat, id: ctx.stanzaId, participant: ctx.participant, fromMe: false },
+      message: quotedContent,
+    };
+    const attachments = {
+      self: mediaOf(content, fetchMedia({ ...msg, message: content })),
+      quoted: quotedMsg ? mediaOf(quotedContent, fetchMedia(quotedMsg)) : null,
+    };
+
     const send = (reply) => sock.sendMessage(chat, toWhatsApp(reply), { quoted: msg });
-    await bot.handle({ userId, userName: msg.pushName || undefined, text, mentions: mentions.filter(Boolean) }, send);
+    await bot.handle(
+      { userId, userName: msg.pushName || undefined, text, mentions: mentions.filter(Boolean), attachments },
+      send,
+    );
   }
 }
 

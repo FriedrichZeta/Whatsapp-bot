@@ -5,6 +5,7 @@ A WhatsApp bot built on [Baileys](https://github.com/WhiskeySockets/Baileys) wit
 - **A Discord-style RPG game.** Players hunt monsters, gather materials, craft gear, beat dungeon
   bosses to unlock new areas, duel each other and climb the leaderboard.
 - **A downloader** for YouTube (video or audio), Instagram reels, TikTok and many other sites.
+- **A sticker maker**, including WhatsApp's new **stickers with sound** 🔊.
 
 ```
 rpg hunt
@@ -112,6 +113,31 @@ Keep `cookies.txt` private: it logs in as that account. It is already in `.gitig
 
 Only download content you have the right to use. To turn downloads off, set `downloads.enabled: false`.
 
+## Stickers
+
+| Command | What it does |
+|---|---|
+| `sticker` (or `s`) | Send a photo, video or GIF with this as the caption, or reply to one with it |
+| `sticker Pack \| Author` | Same, with your own pack name and author |
+| `sa` | Sticker with sound 🔊 (see below) |
+| `toimg` | Reply to a sticker to get it back as an image |
+| `take Pack \| Author` | Reply to a sticker to change its pack name and author |
+
+Videos become animated stickers using the first 8 seconds. The bot lowers the quality if needed
+to stay under WhatsApp's size limit.
+
+**Stickers with sound.** WhatsApp stickers can now play a sound of up to 30 seconds. There are three ways to make one:
+
+1. **Reply to a video** with `!sa`. You get an animated sticker that plays the video's own sound.
+2. **Send a photo** with the caption `!sa` **while replying to** a voice note or song.
+3. **Two steps:** reply to a voice note or song with `!sa` (the bot remembers it for 5 minutes),
+   then reply to any photo, video or sticker with `!sa`.
+
+Sounds longer than 30 seconds are cut. People on old WhatsApp versions see the sticker without the sound.
+
+Stickers need ffmpeg. `npm install` provides it on Windows, Mac and Linux, including panels.
+On Termux, run `pkg install ffmpeg`. The pack name is set in the `stickers` section of `src/config.js`.
+
 ## Game details
 
 **Progression:** 5 areas (Greenmeadow → Whispering Woods → Ashen Caves → Frostpeak → Shadow Citadel).
@@ -123,7 +149,7 @@ HP slowly regenerates over time (2% per minute).
 
 ## Customising
 
-- **`src/config.js`**: command prefixes, pairing number, download limits, the save file location,
+- **`src/config.js`**: command prefixes, pairing number, download limits, sticker pack name, the save file location,
   which chats the bot answers in, and whether the bot's own number can play.
 - **`src/game/data.js`**: all monsters, bosses, areas, items, prices, recipes and cooldowns.
   Change numbers or add new ones here. No other code changes needed.
@@ -134,9 +160,17 @@ Player saves are in `data/players.json`.
 ## Testing without WhatsApp
 
 ```bash
-npm run play                 # use the bot in your terminal (downloads go to downloads/)
+npm run play                 # use the bot in your terminal (files it sends go to downloads/)
 npm run play -- --as alice   # play as a second player (mention with @alice)
 npm test                     # run the tests, including a balance check that every boss is beatable
+```
+
+To attach files in the terminal, start the line with `+path`. The first file counts as sent with the
+command, and a second one counts as the message being replied to:
+
+```
++cat.jpg !sticker
++cat.jpg +song.mp3 !sa
 ```
 
 ## Project layout
@@ -150,6 +184,10 @@ src/
   features/
     downloader.js yt-dlp setup and downloading
     media.js      Download commands (yt, ytmp3, play, ig, tt, dl)
+    stickers.js   Sticker commands (sticker, sa, toimg, take)
+    sticker-maker.js  Image/video/audio → sticker conversions
+    ffmpeg.js     Finds and runs ffmpeg
+    limit.js      Keeps heavy jobs to a few at a time
   game/
     engine.js     All commands
     data.js       Game content

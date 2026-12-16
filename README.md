@@ -8,6 +8,7 @@ A WhatsApp bot built on [Baileys](https://github.com/WhiskeySockets/Baileys) wit
 - **A sticker maker**, including WhatsApp's new **stickers with sound** 🔊.
 - **AI chat** with Claude: ask anything, ask about photos, and it remembers the conversation.
 - **Werewolf** 🐺, the group party game. Secret roles are sent privately, and the village votes in the group.
+- **Tic Tac Toe** ⭕ against a friend (with optional RPG coin bets) or against the bot.
 
 ```
 rpg hunt
@@ -201,6 +202,23 @@ Winners get 100 RPG coins if they have an RPG hero. Change the timers, minimum p
 **Tip:** ask everyone to send the bot one private message (like `!help`) before the game starts, so the role
 messages arrive in their normal chats and not in message requests.
 
+## Tic Tac Toe
+
+| Command | What it does |
+|---|---|
+| `ttt @friend` | Challenge someone in a group |
+| `ttt @friend 100` | Challenge with a bet: each player puts in 100 RPG coins, and the winner takes 200 |
+| `ttt accept` / `ttt decline` | Answer a challenge |
+| `ttt bot` | Play against the bot (add `easy`, `normal` or `hard`; hard never loses) |
+| `ttt` | Show the board |
+| `ttt quit` | Give up (the other player wins the bet) |
+
+On your turn, just send the square number (`1` to `9`); no command needed. Who goes first is random.
+
+If a player doesn't move for 5 minutes they lose, and a challenge nobody accepts is cancelled after 2 minutes.
+A draw returns the bets. Change the timers, or turn betting off, in the `tictactoe` section of `src/config.js`.
+Also called `tictactoe` or `xo`.
+
 ## Game details
 
 **Progression:** 5 areas (Greenmeadow → Whispering Woods → Ashen Caves → Frostpeak → Shadow Citadel).
@@ -212,7 +230,7 @@ HP slowly regenerates over time (2% per minute).
 
 ## Customising
 
-- **`src/config.js`**: command prefixes, pairing number, AI settings, download limits, sticker pack name, Werewolf timers, the save file location,
+- **`src/config.js`**: command prefixes, pairing number, AI settings, download limits, sticker pack name, Werewolf and Tic Tac Toe settings, the save file location,
   which chats the bot answers in, and whether the bot's own number can play.
 - **`src/game/data.js`**: all monsters, bosses, areas, items, prices, recipes and cooldowns.
   Change numbers or add new ones here. No other code changes needed.
@@ -261,6 +279,7 @@ src/
     media.js      Download commands (yt, ytmp3, play, ig, tt, dl)
     stickers.js   Sticker commands (sticker, sa, toimg, take)
     werewolf.js   The Werewolf game
+    tictactoe.js  Tic Tac Toe, with an unbeatable bot for hard mode
     werewolf-setup.js  Werewolf settings and RPG coin rewards
     sticker-maker.js  Image/video/audio → sticker conversions
     ffmpeg.js     Finds and runs ffmpeg

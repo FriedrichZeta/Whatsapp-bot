@@ -20,6 +20,7 @@ import { createDownloader } from './features/downloader.js';
 import { findFfmpeg } from './features/ffmpeg.js';
 import { clientFromConfig } from './features/ai.js';
 import { werewolfOptions } from './features/werewolf-setup.js';
+import { tictactoeOptions } from './features/tictactoe.js';
 
 const asIndex = process.argv.indexOf('--as');
 let user = asIndex > -1 ? process.argv[asIndex + 1] : 'you';
@@ -38,6 +39,7 @@ const bot = createBot({
     send: async (chatId, text) => console.log(`\n${chatId === GROUP ? '[group]' : `[private to ${chatId}]`}\n${text}\n`),
     store,
   }),
+  tictactoe: tictactoeOptions(config.tictactoe, { store }),
   prefixes: config.prefixes,
   mediaOptions: dl,
 });
@@ -93,6 +95,8 @@ rl.on('line', (line) => {
       }
       const isPrivate = text.startsWith('dm ');
       if (isPrivate) text = text.slice(3).trim();
+      const chatId = isPrivate ? user : GROUP;
+      if (bot.wantsBareMove(chatId, user, text)) text = `${config.prefixes[0]}ttt ${text}`;
       while (text.startsWith('+')) {
         const [token] = text.split(/\s+/);
         files.push(attach(token.slice(1)));
@@ -100,7 +104,6 @@ rl.on('line', (line) => {
       }
       const mentions = (text.match(/@(\S+)/g) || []).map((m) => m.slice(1));
       const attachments = { self: files[0] || null, quoted: files[1] || null };
-      const chatId = isPrivate ? user : GROUP;
       await bot.handle({ userId: user, userName: user, chatId, isGroup: !isPrivate, text, mentions, attachments }, send);
     })
     .catch((err) => console.error(err.message))

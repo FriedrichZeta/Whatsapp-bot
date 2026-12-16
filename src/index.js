@@ -19,6 +19,7 @@ import { createDownloader } from './features/downloader.js';
 import { findFfmpeg } from './features/ffmpeg.js';
 import { AI_MARK, clientFromConfig } from './features/ai.js';
 import { werewolfOptions } from './features/werewolf-setup.js';
+import { tictactoeOptions } from './features/tictactoe.js';
 
 const logger = pino({ level: process.env.LOG_LEVEL || 'silent' });
 const store = new JsonStore(config.dataFile);
@@ -58,6 +59,7 @@ const bot = createBot({
     }
     : null,
   werewolf: werewolfOptions(config.werewolf, { send: sendTo, store }),
+  tictactoe: tictactoeOptions(config.tictactoe, { store }),
   prefixes: config.prefixes,
   mediaOptions: { maxVideoMB: dl.maxVideoMB, maxConcurrent: dl.maxConcurrent, maxSongMinutes: dl.maxSongMinutes },
 });
@@ -71,7 +73,7 @@ const MIME_VIDEO = 'video/mp4';
 
 /** Turns a reply from bot.js into a Baileys message. */
 function toWhatsApp(reply) {
-  if (reply.text) return { text: reply.text };
+  if (reply.text) return reply.mentions?.length ? { text: reply.text, mentions: reply.mentions } : { text: reply.text };
   if (reply.sticker) return reply.sound ? { sticker: reply.sticker, sound: reply.sound } : { sticker: reply.sticker };
   if (reply.image) return { image: reply.image, caption: reply.caption };
   if (reply.audio) return { audio: { url: reply.audio }, mimetype: reply.mimetype };
@@ -194,8 +196,11 @@ async function start() {
     const quotedContent = contentOf(ctx?.quotedMessage);
     const isGroup = chat.endsWith('@g.us');
 
-    // Messages without a command prefix are ignored, except a few ways of talking to the AI.
-    if (!config.prefixes.some((p) => text.toLowerCase().startsWith(p))) {
+    // Messages without a command prefix are ignored, except Tic Tac Toe moves and a few ways of talking to the AI.
+    const bareMove = /^[1-9]$/.test(text);
+    if (bareMove) {
+      text = `${config.prefixes[0]}ttt ${text}`;
+    } else if (!config.prefixes.some((p) => text.toLowerCase().startsWith(p))) {
       const asAi = (question) => `${config.prefixes[0]}ai ${question}`;
       const botIds = new Set([sock.user?.id, sock.user?.lid].filter(Boolean).map((j) => jidNormalizedUser(j)));
       const fromBot = ctx?.participant && botIds.has(jidNormalizedUser(ctx.participant));
@@ -218,6 +223,7 @@ async function start() {
         ? await playerId(msg.key.participant, msg.key.participantAlt)
         : await playerId(chat, msg.key.remoteJidAlt);
     if (!userId) return;
+    if (bareMove && !bot.wantsBareMove(chat, userId, text.split(' ').pop())) return;
 
     const mentions = await Promise.all((ctx?.mentionedJid || []).map((m) => playerId(m)));
 

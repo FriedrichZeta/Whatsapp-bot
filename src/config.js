@@ -54,6 +54,16 @@ export const config = {
     rewardCoins: 100,
   },
 
+  // ---------- Tic Tac Toe ----------
+  tictactoe: {
+    enabled: true,
+    // Players can bet RPG coins on games against each other.
+    allowBets: true,
+    // A player who doesn't move for this long loses. A challenge nobody accepts is cancelled after challengeSeconds.
+    turnSeconds: 300,
+    challengeSeconds: 120,
+  },
+
   // ---------- AI chat (Claude by Anthropic) ----------
   ai: {
     enabled: true,

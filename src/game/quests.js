@@ -13,6 +13,11 @@ export const QUEST_TYPES = {
   feed: { text: () => 'Feed your pet', amount: () => 1, eligible: (p) => p.pets.length > 0 },
   enhance: { text: () => 'Try to enhance your gear', amount: () => 1, eligible: (p) => p.equipped.weapon || p.equipped.armor },
   cook: { text: (n) => `Cook ${n} meal${n > 1 ? 's' : ''}`, amount: (p, rng) => randInt(rng, 1, 2) },
+  // Life sim quests only show up for players who use those systems.
+  shift: { text: (n) => `Work ${n} job shift${n > 1 ? 's' : ''}`, amount: (p, rng) => randInt(rng, 2, 3), eligible: (p) => Boolean(p.job) },
+  harvest: { text: (n) => `Harvest ${n} crops`, amount: (p, rng) => randInt(rng, 6, 12), eligible: (p) => (p.stats?.harvested || 0) > 0 },
+  collect: { text: (n) => `Collect ${n} ranch products`, amount: (p, rng) => randInt(rng, 5, 10), eligible: (p) => Object.values(p.ranch || {}).some((r) => r.count > 0) },
+  rob: { text: () => 'Pull off a robbery', amount: () => 1, eligible: (p) => (p.stats?.robs || 0) > 0 },
 };
 
 export const QUESTS_PER_DAY = 3;

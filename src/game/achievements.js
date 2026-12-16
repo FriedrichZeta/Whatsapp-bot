@@ -31,6 +31,17 @@ export const ACHIEVEMENTS = [
   { id: 'stylish', name: 'Stylish', emoji: '💍', desc: 'Wear an accessory', coins: 300, check: (p) => Boolean(p.equipped.accessory) },
   { id: 'explorer', name: 'Explorer', emoji: '🧭', desc: 'Run into 25 hunt events', coins: 500, check: (p) => p.stats.events >= 25 },
   { id: 'lucky', name: 'High Roller', emoji: '🎰', desc: 'Win 10 casino games', coins: 300, check: (p) => p.stats.gambleWins >= 10 },
+  { id: 'saver', name: 'Saver', emoji: '🏦', desc: 'Keep 50,000 coins in the bank', coins: 1000, check: (p) => (p.bank?.balance || 0) >= 50000 },
+  { id: 'worker', name: 'Hard Worker', emoji: '💼', desc: 'Reach job level 5', coins: 600, check: (p) => (p.job?.level || 0) >= 5 },
+  { id: 'farmer', name: 'Green Thumb', emoji: '🧑‍🌾', desc: 'Harvest 100 crops', coins: 800, check: (p) => p.stats.harvested >= 100 },
+  { id: 'rancher', name: 'Rancher', emoji: '🐄', desc: 'Collect 100 ranch products', coins: 800, check: (p) => p.stats.collected >= 100 },
+  { id: 'trader', name: 'Trader', emoji: '📈', desc: 'Make 20 stock trades', coins: 600, check: (p) => p.stats.stockTrades >= 20 },
+  { id: 'thief', name: 'Pickpocket', emoji: '🦹', desc: 'Rob 10 players', coins: 500, check: (p) => p.stats.robs >= 10 },
+  { id: 'jailbird', name: 'Jailbird', emoji: '⛓️', desc: 'Go to jail', coins: 100, check: (p) => p.stats.jailed >= 1 },
+  { id: 'sheriff', name: 'Sheriff', emoji: '👮', desc: 'Make 10 arrests', coins: 800, check: (p) => p.stats.arrests >= 10 },
+  { id: 'married', name: 'Soulmate', emoji: '💞', desc: 'Get married', coins: 500, check: (p) => Boolean(p.partner) },
+  { id: 'homeowner', name: 'Homeowner', emoji: '🏠', desc: 'Buy a house', coins: 500, check: (p) => Boolean(p.house) },
+  { id: 'hunter_of_heads', name: 'Bounty Hunter', emoji: '🎯', desc: 'Claim a bounty', coins: 300, check: (p) => p.stats.bountiesClaimed >= 1 },
 ];
 
 export const achievementById = (id) => ACHIEVEMENTS.find((a) => a.id === id) || null;

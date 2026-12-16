@@ -1,5 +1,6 @@
 import {
   AREAS, ITEMS, WORK, COOLDOWNS, CLASSES, PETS, PET_RARITY, REBIRTH, HUNT_EVENT_CHANCE, HUNT_EVENTS, STAT_NAMES,
+  JOBS, HOUSES, BANK, DOCTOR_POTION_DISCOUNT, CRIME,
 } from './data.js';
 import {
   newPlayer, normalize, maxHp, attack, defense, xpToNext, addXp, regen,
@@ -18,6 +19,12 @@ import { registerGuilds, guildBonus } from './commands/guilds.js';
 import { registerMarket } from './commands/market.js';
 import { registerLottery } from './commands/lottery.js';
 import { registerCooking } from './commands/cooking.js';
+import { registerEconomy } from './commands/economy.js';
+import { registerJobs } from './commands/jobs.js';
+import { registerCrime, jailLeft } from './commands/crime.js';
+import { registerFarm } from './commands/farm.js';
+import { registerStocks, stockValue } from './commands/stocks.js';
+import { registerFamily } from './commands/family.js';
 
 const randInt = (rng, min, max) => min + Math.floor(rng() * (max - min + 1));
 const pick = (rng, list) => list[Math.floor(rng() * list.length)];
@@ -71,8 +78,9 @@ export function createGame({ store, prefixes, now = Date.now, rng = Math.random 
    */
   function reward(ctx, { xp = 0, coins = 0 }, { target = ctx.p, track = true } = {}) {
     const guild = guildBonus(store, target);
+    const couple = life.coupleBonus ? life.coupleBonus(target, ctx.t) : 0;
     const xpGain = Math.round(xp * (rewardMult(target, 'xp', ctx.t) + guild));
-    const coinGain = Math.round(coins * (rewardMult(target, 'coins', ctx.t) + guild));
+    const coinGain = Math.round(coins * (rewardMult(target, 'coins', ctx.t) + guild + couple));
     target.coins += coinGain;
     const gained = addXp(target, xpGain);
     if (track && target === ctx.p && coinGain) ctx.track('coins', coinGain);
@@ -93,6 +101,12 @@ export function createGame({ store, prefixes, now = Date.now, rng = Math.random 
       ctx.notes.push(`🌟 *All daily quests done!* Bonus: ${itemLabel('rare_box', 1)}. Open it with \`${ctx.prefix}open rare\`.`);
     }
   }
+
+  /** Hooks from the life-sim modules (filled in below, once they are registered). */
+  const life = {};
+
+  /** Wallet + bank + shares. */
+  const netWorth = (p, t) => p.coins + (p.bank?.balance || 0) + stockValue(store, p, t);
 
   function playerFrom(ctx, id) {
     return id === ctx.p.id ? ctx.p : store.get(id);
@@ -139,6 +153,19 @@ export function createGame({ store, prefixes, now = Date.now, rng = Math.random 
       '',
       '*Casino*',
       `${x}coinflip <bet> · ${x}slots <bet>`,
+      '',
+      '*Life*',
+      `${x}bank · ${x}deposit <amount|all> · ${x}withdraw <amount|all> · ${x}bankup · ${x}loan · ${x}repay`,
+      `${x}jobs · ${x}apply <job> · ${x}kerja (30m shift) · ${x}gajian (weekly) · ${x}resign`,
+      `${x}farm · ${x}seeds · ${x}plant <seed> [plot|all] · ${x}harvest`,
+      `${x}ranch · ${x}collect · ${x}feedanimals`,
+      `${x}stocks · ${x}buystock <code> <n> · ${x}sellstock <code> <n> · ${x}portfolio`,
+      `${x}marry @user · ${x}accept · ${x}decline · ${x}partner · ${x}divorce · ${x}house`,
+      `${x}airdrop (4h) · ${x}monthly · ${x}redeem <code> · ${x}insurance <days>`,
+      '',
+      '*Crime*',
+      `${x}rob @user · ${x}jail · ${x}bail · ${x}wanted · ${x}topdosa · ${x}arrest @user (police)`,
+      `${x}bounty @user <coins> · ${x}bounties`,
     ].join('\n');
   });
 
@@ -175,7 +202,11 @@ export function createGame({ store, prefixes, now = Date.now, rng = Math.random 
       `✨ XP ${bar(p.xp, xpToNext(p.level))} ${num(p.xp)}/${num(xpToNext(p.level))}`,
       `❤️ HP ${bar(p.hp, maxHp(p))} ${p.hp}/${maxHp(p)}`,
       `⚔️ Attack *${attack(p)}* · 🛡️ Defense *${defense(p)}*`,
-      `💰 Coins *${num(p.coins)}*`,
+      `💰 Coins *${num(p.coins)}* · 🏦 Bank *${num(p.bank.balance)}*/${num(BANK.capacity(p.bank.level))}`,
+      `💼 Job: ${p.job ? `${JOBS[p.job.id].emoji} *${JOBS[p.job.id].name}* (Lv ${p.job.level})` : 'none'}`,
+      `💞 Partner: ${p.partner ? `*${store.get(p.partner)?.name || 'someone'}*` : 'single'} · 🏠 House: ${p.house ? `${HOUSES[p.house].emoji} ${HOUSES[p.house].name}` : 'none'}`,
+      ...(p.crime.wanted ? [`🚨 Wanted ${'⭐'.repeat(Math.min(p.crime.wanted, CRIME.wantedMax))}`] : []),
+      ...(jailLeft(p, ctx.t) ? [`⛓️ In jail for ${duration(jailLeft(p, ctx.t))}`] : []),
       `🗺️ Area ${area.emoji} *${area.name}* (${p.area}) · unlocked up to ${p.maxArea}`,
       '',
       `Weapon: ${w}`,
@@ -189,7 +220,7 @@ export function createGame({ store, prefixes, now = Date.now, rng = Math.random 
 
   def(['inventory', 'inv', 'i', 'bag'], (ctx) => {
     const p = ctx.p;
-    const groups = { consumable: [], food: [], box: [], special: [], material: [], weapon: [], armor: [], accessory: [] };
+    const groups = { consumable: [], food: [], box: [], special: [], material: [], seed: [], crop: [], weapon: [], armor: [], accessory: [] };
     for (const [id, n] of Object.entries(p.inventory)) {
       if (!ITEMS[id]) continue;
       const gear = ['weapon', 'armor'].includes(ITEMS[id].type);
@@ -197,7 +228,7 @@ export function createGame({ store, prefixes, now = Date.now, rng = Math.random 
     }
     const lines = [`🎒 *${p.name}'s inventory* · 💰 ${num(p.coins)} coins`];
     const titles = {
-      consumable: 'Consumables', food: 'Food', box: 'Chests', special: 'Special', material: 'Materials',
+      consumable: 'Consumables', food: 'Food', box: 'Chests', special: 'Special', material: 'Materials', seed: 'Seeds', crop: 'Farm goods',
       weapon: 'Weapons', armor: 'Armor', accessory: 'Accessories',
     };
     let empty = true;
@@ -228,6 +259,11 @@ export function createGame({ store, prefixes, now = Date.now, rng = Math.random 
       row('Duel', 'duel'),
       row('Dungeon', 'dungeon'),
       row('Raid attack', 'raid'),
+      ...(p.job ? [row('Job shift', 'shift'), row('Salary', 'salary')] : []),
+      row('Airdrop', 'airdrop'),
+      row('Monthly', 'monthly'),
+      row('Rob', 'rob'),
+      ...(jailLeft(p, t) ? [`⛓️ Jail: ${duration(jailLeft(p, t))}`] : []),
     ].concat(
       Object.keys(p.buffs).filter((b) => buffAmount(p, b, t))
         .map((b) => `✨ +${Math.round(buffAmount(p, b, t) * 100)}% ${STAT_NAMES[b]}: ${duration(p.buffs[b].until - t)} left`),
@@ -422,7 +458,7 @@ export function createGame({ store, prefixes, now = Date.now, rng = Math.random 
       const left = cooldownLeft(p, 'work', ctx.t);
       if (left) return waitMsg('work', left);
       p.cooldowns.work = ctx.t + COOLDOWNS.work;
-      const n = randInt(rng, 1, 3) + (p.area - 1);
+      const n = randInt(rng, 1, 3) + (p.area - 1) + (cmd === 'fish' && p.job?.id === 'nelayan' ? 2 : 0);
       addItem(p, w.item, n);
       const lines = [`${w.emoji} *${p.name}* ${w.verb} ${itemLabel(w.item, n)}!`];
       if (w.rare && chance(ctx, w.rare.chance)) {
@@ -497,9 +533,10 @@ export function createGame({ store, prefixes, now = Date.now, rng = Math.random 
     const [query, amt] = itemAndAmount(ctx.args);
     const id = findItem(query);
     if (!id || !ITEMS[id].buy) return `❓ That is not sold here. See \`${ctx.prefix}shop\`.`;
-    const n = amt === 'all' ? Math.floor(ctx.p.coins / ITEMS[id].buy) : Number(amt || 1);
+    const price = id === 'potion' && ctx.p.job?.id === 'dokter' ? Math.ceil(ITEMS[id].buy * (1 - DOCTOR_POTION_DISCOUNT)) : ITEMS[id].buy;
+    const n = amt === 'all' ? Math.floor(ctx.p.coins / price) : Number(amt || 1);
     if (n < 1) return `💸 You can't afford any ${ITEMS[id].name}.`;
-    const cost = ITEMS[id].buy * n;
+    const cost = price * n;
     if (ctx.p.coins < cost) return `💸 That costs ${num(cost)} coins, but you only have ${num(ctx.p.coins)}.`;
     ctx.p.coins -= cost;
     addItem(ctx.p, id, n);
@@ -624,11 +661,13 @@ export function createGame({ store, prefixes, now = Date.now, rng = Math.random 
     winner.stats.duelsWon += 1;
     const xp = loser.level * 5;
     const gained = addXp(winner, xp);
+    const bounty = life.collectBounty(winner, loser);
     if (winner !== p) store.set(winner);
     return {
       text: `🤺 *DUEL* · ${p.name} vs ${foe.name}\n\n` +
         `🏆 *${winner.name}* wins after ${result.rounds} rounds and earns ✨ ${num(xp)} XP!` +
-        (gained ? `\n🎉 ${winner.name} reached level *${winner.level}*!` : ''),
+        (gained ? `\n🎉 ${winner.name} reached level *${winner.level}*!` : '') +
+        (bounty ? `\n\n${bounty}` : ''),
       mentions: [targetId],
     };
   });
@@ -669,21 +708,29 @@ export function createGame({ store, prefixes, now = Date.now, rng = Math.random 
     coins: { title: 'RICHEST', sort: (a, b) => b.coins - a.coins, show: (p) => `💰 ${num(p.coins)}` },
     kills: { title: 'MONSTER SLAYERS', sort: (a, b) => b.stats.kills - a.stats.kills, show: (p) => `☠️ ${num(p.stats.kills)} kills` },
     rebirth: { title: 'REBIRTHS', sort: (a, b) => (b.rebirths || 0) - (a.rebirths || 0) || b.level - a.level, show: (p) => `🔁 ${p.rebirths || 0} · Lv ${p.level}` },
+    bank: { title: 'BIGGEST SAVERS', sort: (a, b) => b.bank.balance - a.bank.balance, show: (p) => `🏦 ${num(p.bank.balance)}` },
+    net: { title: 'NET WORTH', sort: (a, b) => b.net - a.net, show: (p) => `💎 ${num(p.net)}` },
   };
-  const BOARD_ALIASES = { lvl: 'level', xp: 'level', money: 'coins', coin: 'coins', rich: 'coins', kill: 'kills', rebirths: 'rebirth', reborn: 'rebirth' };
+  const BOARD_ALIASES = {
+    lvl: 'level', xp: 'level', money: 'coins', coin: 'coins', rich: 'coins', kill: 'kills', rebirths: 'rebirth', reborn: 'rebirth',
+    savings: 'bank', tabungan: 'bank', networth: 'net', worth: 'net', kekayaan: 'net',
+  };
 
   def(['top', 'leaderboard', 'lb', 'rank'], (ctx) => {
     const arg = (ctx.args[0] || 'level').toLowerCase();
     const key = BOARDS[arg] ? arg : BOARD_ALIASES[arg] || 'level';
     const board = BOARDS[key];
-    const all = store.all().map(normalize).sort(board.sort);
+    const all = store.all().map(normalize);
+    if (key === 'net') for (const p of all) p.net = netWorth(p, ctx.t);
+    all.sort(board.sort);
     const medals = ['🥇', '🥈', '🥉'];
     const lines = [`🏆 *LEADERBOARD · ${board.title}*`, ''];
     all.slice(0, 10).forEach((p, i) => {
       lines.push(`${medals[i] || `${i + 1}.`} *${p.name}* · ${board.show(p)}`);
     });
     const rank = all.findIndex((p) => p.id === ctx.p.id) + 1;
-    lines.push('', `You are #${rank} of ${all.length}.`, `Other boards: \`${ctx.prefix}top coins\` · \`${ctx.prefix}top kills\` · \`${ctx.prefix}top rebirth\``);
+    if (key === 'net') for (const p of all) delete p.net;
+    lines.push('', `You are #${rank} of ${all.length}.`, `Other boards: \`${ctx.prefix}top coins\` · \`${ctx.prefix}top kills\` · \`${ctx.prefix}top rebirth\` · \`${ctx.prefix}top bank\` · \`${ctx.prefix}top net\``);
     return lines.join('\n');
   });
 
@@ -692,6 +739,7 @@ export function createGame({ store, prefixes, now = Date.now, rng = Math.random 
   const helpers = {
     def, commands, store, rng, randInt, pick, areaOf, cooldownLeft, waitMsg, levelUpText,
     reward, chance, gearLabel, playerFrom, firstMention,
+    netWorth, stockValue: (p, t) => stockValue(store, p, t),
   };
   registerProgression(helpers);
   registerPets(helpers);
@@ -702,6 +750,13 @@ export function createGame({ store, prefixes, now = Date.now, rng = Math.random 
   registerMarket(helpers);
   registerCooking(helpers);
   const lottery = registerLottery(helpers);
+  registerJobs(helpers);
+  registerFarm(helpers);
+  registerStocks(helpers);
+  const economy = registerEconomy(helpers);
+  const crime = registerCrime(helpers);
+  const family = registerFamily(helpers);
+  Object.assign(life, { coupleBonus: family.coupleBonus, collectBounty: crime.collectBounty });
 
   // ---------- entry point ----------
 
@@ -739,7 +794,11 @@ export function createGame({ store, prefixes, now = Date.now, rng = Math.random 
     lottery.drawIfDue(t);
     const ctx = { p, t, args: parsed.args, prefix: parsed.prefix, mentions, isNew, chatId: chatId || userId, isGroup, notes: [] };
     ctx.track = (event, n) => track(ctx, event, n);
-    const raw = commands[parsed.cmd](ctx);
+    p.lastActive = t;
+    economy.before(ctx);
+    crime.before(ctx);
+    family.before(ctx);
+    const raw = crime.blocked(ctx, parsed.cmd) || commands[parsed.cmd](ctx);
     const out = typeof raw === 'string' ? { text: raw, mentions: [] } : raw;
     if (p.inbox.length) {
       ctx.notes.unshift(`📬 *While you were away:*\n${p.inbox.map((m) => `• ${m}`).join('\n')}`);

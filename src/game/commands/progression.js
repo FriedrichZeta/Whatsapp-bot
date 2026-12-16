@@ -6,7 +6,7 @@ import { maxHp, attack, defense, countOf, removeItem, itemStat, addBuff } from '
 import { ACHIEVEMENTS, achievementById, findAchievement } from '../achievements.js';
 import { duration, itemLabel, num, findItem } from '../format.js';
 
-export function registerProgression({ def, commands, rng, gearLabel }) {
+export function registerProgression({ def, commands, rng, gearLabel, stockValue }) {
   // ---------- classes ----------
 
   const findClass = (q) => Object.keys(CLASSES).find((k) => k === q || CLASSES[k].name.toLowerCase() === q) || null;
@@ -92,7 +92,7 @@ export function registerProgression({ def, commands, rng, gearLabel }) {
       '🔁 *REBIRTH*',
       '',
       `Start over from level 1 in exchange for a permanent *+${pct}%* attack, defense, HP, XP and coins (stacks up to ${REBIRTH.max} times).`,
-      'You *keep*: pets, class, achievements, titles, stats and 10% of your coins.',
+      'You *keep*: pets, class, achievements, titles, stats, your job, farm, ranch, house and partner, and 10% of your money (wallet, bank and stocks).',
       'You *lose*: levels, areas, items, gear and enhancements.',
       '',
       `Needs: beat the final boss (🏆 Champion) and reach level ${REBIRTH.minLevel}.`,
@@ -103,7 +103,9 @@ export function registerProgression({ def, commands, rng, gearLabel }) {
     if ((ctx.args[0] || '').toLowerCase() !== 'confirm') {
       return `${info.join('\n')}\n\n✅ You are ready! Type \`${x}rebirth confirm\` to be reborn.`;
     }
-    const keptCoins = Math.floor(p.coins * 0.1);
+    const keptCoins = Math.floor((p.coins + p.bank.balance + stockValue(p, ctx.t)) * 0.1);
+    p.bank.balance = 0;
+    p.stocks = {};
     Object.assign(p, {
       level: 1, xp: 0, area: 1, maxArea: 1, champion: false, coins: 20 + keptCoins,
       inventory: { potion: 3 }, equipped: { weapon: null, armor: null, accessory: null }, enhance: {},

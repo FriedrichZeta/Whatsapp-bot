@@ -11,3 +11,5 @@ cookies.txt
 downloads/
 # Anthropic API key for AI chat: private, never commit
 anthropic-key.txt
+# Temporary working copies made by Claude Code agents
+.claude/worktrees/

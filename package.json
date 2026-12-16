@@ -1,0 +1,20 @@
+{
+  "name": "whatsapp-rpg-bot",
+  "version": "1.0.0",
+  "description": "A Discord-style RPG game bot for WhatsApp, built on Baileys",
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "play": "node src/cli.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "baileys": "^7.2.3",
+    "pino": "^9.6.0",
+    "qrcode-terminal": "^0.12.0"
+  }
+}

@@ -88,9 +88,35 @@ export const AREAS = [
     ],
     boss: { name: 'The Void Sovereign', emoji: '🌑', hp: 1300, atk: 80, def: 38, xp: 8000, coins: 6000 },
   },
+  {
+    id: 6,
+    name: 'Volcanic Depths',
+    emoji: '🌋',
+    drop: 'magma_core',
+    dungeonLevel: 30,
+    monsters: [
+      { name: 'Fire Imp', emoji: '😈', hp: 380, atk: 78, def: 45, xp: 380, coins: 190 },
+      { name: 'Lava Golem', emoji: '🗿', hp: 520, atk: 80, def: 60, xp: 430, coins: 220 },
+      { name: 'Magma Serpent', emoji: '🐍', hp: 450, atk: 88, def: 50, xp: 450, coins: 230 },
+    ],
+    boss: { name: 'Infernal Titan', emoji: '🔥', hp: 1250, atk: 110, def: 50, xp: 12000, coins: 9000 },
+  },
+  {
+    id: 7,
+    name: 'Celestial Spire',
+    emoji: '☁️',
+    drop: 'star_fragment',
+    dungeonLevel: 35,
+    monsters: [
+      { name: 'Storm Angel', emoji: '⚡', hp: 500, atk: 105, def: 60, xp: 520, coins: 260 },
+      { name: 'Star Golem', emoji: '⭐', hp: 700, atk: 100, def: 80, xp: 560, coins: 290 },
+      { name: 'Void Seraph', emoji: '👁️', hp: 600, atk: 115, def: 70, xp: 600, coins: 320 },
+    ],
+    boss: { name: 'The Celestial Tyrant', emoji: '🌟', hp: 1350, atk: 138, def: 65, xp: 18000, coins: 14000 },
+  },
 ];
 
-// type: material | consumable | box | special | weapon | armor
+// type: material | consumable | food | box | special | weapon | armor | accessory
 // buy: price in the shop (omit = not sold). sell: what the shop pays (omit = can't sell).
 export const ITEMS = {
   potion: { name: 'Potion', emoji: '🧪', type: 'consumable', buy: 25, desc: 'Restores all HP' },
@@ -113,6 +139,8 @@ export const ITEMS = {
   bone_shard: { name: 'Bone Shard', emoji: '🦴', type: 'material', sell: 15 },
   frost_shard: { name: 'Frost Shard', emoji: '🧊', type: 'material', sell: 25 },
   shadow_essence: { name: 'Shadow Essence', emoji: '🌑', type: 'material', sell: 40 },
+  magma_core: { name: 'Magma Core', emoji: '🟠', type: 'material', sell: 60 },
+  star_fragment: { name: 'Star Fragment', emoji: '✴️', type: 'material', sell: 90 },
 
   wooden_sword: { name: 'Wooden Sword', emoji: '🗡️', type: 'weapon', atk: 4, recipe: { wood: 10 } },
   iron_sword: { name: 'Iron Sword', emoji: '⚔️', type: 'weapon', atk: 10, recipe: { ore: 10, wood: 5 } },
@@ -120,12 +148,31 @@ export const ITEMS = {
   bone_cleaver: { name: 'Bone Cleaver', emoji: '🪓', type: 'weapon', atk: 28, recipe: { ore: 25, bone_shard: 10 } },
   frost_edge: { name: 'Frost Edge', emoji: '🔷', type: 'weapon', atk: 40, recipe: { ore: 30, frost_shard: 12, gem: 1 } },
   shadow_reaver: { name: 'Shadow Reaver', emoji: '🌘', type: 'weapon', atk: 60, recipe: { ore: 40, shadow_essence: 15, gem: 3 } },
+  magma_blade: { name: 'Magma Blade', emoji: '🗡️', type: 'weapon', atk: 85, recipe: { ore: 50, magma_core: 18, gem: 4 } },
+  celestial_blade: { name: 'Celestial Blade', emoji: '🌠', type: 'weapon', atk: 115, recipe: { ore: 60, star_fragment: 20, gem: 6 } },
 
   gel_armor: { name: 'Gel Armor', emoji: '🥋', type: 'armor', def: 3, recipe: { slime_gel: 8 } },
   fang_mail: { name: 'Fang Mail', emoji: '🧥', type: 'armor', def: 8, recipe: { wolf_fang: 10, ore: 5 } },
   bone_plate: { name: 'Bone Plate', emoji: '🦺', type: 'armor', def: 14, recipe: { bone_shard: 12, ore: 15 } },
   frost_guard: { name: 'Frost Guard', emoji: '🛡️', type: 'armor', def: 22, recipe: { frost_shard: 14, ore: 20 } },
   shadow_aegis: { name: 'Shadow Aegis', emoji: '🔰', type: 'armor', def: 32, recipe: { shadow_essence: 18, ore: 30, gem: 2 } },
+  magma_plate: { name: 'Magma Plate', emoji: '🧯', type: 'armor', def: 45, recipe: { magma_core: 20, ore: 40, gem: 3 } },
+  celestial_armor: { name: 'Celestial Armor', emoji: '🪽', type: 'armor', def: 60, recipe: { star_fragment: 22, ore: 50, gem: 5 } },
+
+  // Accessories: a third gear slot. bonus works like class bonuses (0.1 = +10%).
+  lucky_charm: { name: 'Lucky Charm', emoji: '🧿', type: 'accessory', bonus: { luck: 0.25 }, desc: '+25% loot luck', recipe: { gem: 2, golden_fish: 1 } },
+  ruby_ring: { name: 'Ruby Ring', emoji: '💍', type: 'accessory', bonus: { atk: 0.08 }, desc: '+8% attack', recipe: { gem: 3, ore: 20 } },
+  guardian_amulet: { name: 'Guardian Amulet', emoji: '📿', type: 'accessory', bonus: { def: 0.1, hp: 0.05 }, desc: '+10% defense, +5% HP', recipe: { gem: 3, bone_shard: 15 } },
+  hunters_ring: { name: "Hunter's Ring", emoji: '🎯', type: 'accessory', bonus: { crit: 0.08 }, desc: '+8% critical hit chance', recipe: { gem: 4, wolf_fang: 20 } },
+  sage_amulet: { name: 'Sage Amulet', emoji: '🪬', type: 'accessory', bonus: { xp: 0.15 }, desc: '+15% XP', recipe: { gem: 4, frost_shard: 10 } },
+  vampire_ring: { name: 'Vampire Ring', emoji: '🧛', type: 'accessory', bonus: { lifesteal: 0.12 }, desc: 'Heal 12% of damage dealt', recipe: { gem: 5, shadow_essence: 12 } },
+  dragon_heart: { name: 'Dragon Heart', emoji: '❤️‍🔥', type: 'accessory', bonus: { atk: 0.1, def: 0.1, hp: 0.1 }, desc: '+10% attack, defense and HP', recipe: { gem: 8, magma_core: 15, shadow_essence: 10 } },
+
+  // Food: made with `cook`, eaten with `use`. heal = share of max HP; buffs last `minutes`.
+  grilled_fish: { name: 'Grilled Fish', emoji: '🍢', type: 'food', desc: 'Heals 50% HP', cook: { fish: 3, wood: 1 }, food: { heal: 0.5 } },
+  fish_stew: { name: 'Fish Stew', emoji: '🍲', type: 'food', desc: 'Heals 30% HP, +50% XP for 30 min', cook: { fish: 5, wood: 2 }, food: { heal: 0.3, buffs: [{ stat: 'xp', amount: 0.5, minutes: 30 }] } },
+  hearty_pie: { name: 'Hearty Pie', emoji: '🥧', type: 'food', desc: 'Heals all HP, +50% coins for 30 min', cook: { wood: 4, slime_gel: 6, fish: 3 }, food: { heal: 1, buffs: [{ stat: 'coins', amount: 0.5, minutes: 30 }] } },
+  golden_feast: { name: 'Golden Feast', emoji: '🍱', type: 'food', desc: 'Heals all HP, double luck and +50% XP for 1 hour', cook: { golden_fish: 1, fish: 6, wood: 3 }, food: { heal: 1, buffs: [{ stat: 'luck', amount: 1, minutes: 60 }, { stat: 'xp', amount: 0.5, minutes: 60 }] } },
 };
 
 // What chop / fish / mine give. Amount is 1-3 plus (area - 1).
@@ -204,6 +251,8 @@ export const RAID_BOSSES = [
   { name: 'Cave Hydra', emoji: '🐍', hp: 6000, atk: 48, def: 15, xp: 2500, coins: 2000 },
   { name: 'Frost Titan', emoji: '🗿', hp: 9000, atk: 64, def: 24, xp: 5000, coins: 4000 },
   { name: 'Void Leviathan', emoji: '🦑', hp: 14000, atk: 82, def: 34, xp: 10000, coins: 8000 },
+  { name: 'Inferno Behemoth', emoji: '🦖', hp: 20000, atk: 105, def: 45, xp: 15000, coins: 12000 },
+  { name: 'Celestial Archon', emoji: '👼', hp: 28000, atk: 135, def: 60, xp: 22000, coins: 18000 },
 ];
 export const RAID_MIN_LEVEL = 5;
 export const RAID_ROUNDS = 6; // rounds of fighting per attack
@@ -216,3 +265,23 @@ export const SLOTS = {
   threeDefault: 5,
   two: 1.8, // any two of a kind
 };
+
+// ---------- guilds ----------
+export const GUILD = {
+  createCost: 5000,
+  minLevel: 10,
+  maxLevel: 10,
+  bonusPerLevel: 0.02, // +2% XP and coins for every member, per guild level
+  upgradeCost: (level) => 10000 * level, // paid from the guild bank
+  maxMembers: (level) => 8 + 2 * level,
+};
+
+// ---------- player market ----------
+export const MARKET = { fee: 0.05, maxListings: 5, days: 7 };
+
+// ---------- daily lottery (drawn at midnight UTC) ----------
+export const LOTTERY = { price: 100, maxTickets: 100, seed: 1000, potShare: 0.9 };
+
+// ---------- random events while hunting ----------
+export const HUNT_EVENT_CHANCE = 0.1;
+export const HUNT_EVENTS = { treasure: 30, chest: 20, spring: 25, trap: 20, nest: 5 }; // relative weights

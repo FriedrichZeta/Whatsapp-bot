@@ -1,8 +1,8 @@
 // Classes, gear enhancing, rebirth, using items, titles and achievements.
 import {
-  ITEMS, CLASSES, CLASS_LEVEL, CLASS_CHANGE_COST, ENHANCE, REBIRTH, MINUTE, AREAS,
+  ITEMS, CLASSES, CLASS_LEVEL, CLASS_CHANGE_COST, ENHANCE, REBIRTH, AREAS, STAT_NAMES,
 } from '../data.js';
-import { maxHp, attack, defense, countOf, removeItem, itemStat } from '../player.js';
+import { maxHp, attack, defense, countOf, removeItem, itemStat, addBuff } from '../player.js';
 import { ACHIEVEMENTS, achievementById, findAchievement } from '../achievements.js';
 import { duration, itemLabel, num, findItem } from '../format.js';
 
@@ -106,7 +106,7 @@ export function registerProgression({ def, commands, rng, gearLabel }) {
     const keptCoins = Math.floor(p.coins * 0.1);
     Object.assign(p, {
       level: 1, xp: 0, area: 1, maxArea: 1, champion: false, coins: 20 + keptCoins,
-      inventory: { potion: 3 }, equipped: { weapon: null, armor: null }, enhance: {},
+      inventory: { potion: 3 }, equipped: { weapon: null, armor: null, accessory: null }, enhance: {},
       rebirths: p.rebirths + 1,
     });
     delete p.cooldowns.dungeon;
@@ -133,9 +133,20 @@ export function registerProgression({ def, commands, rng, gearLabel }) {
     if (id === 'pet_egg') return commands.hatch(ctx);
     if (it.buff) {
       const { stat, minutes } = it.buff;
-      p.buffs[stat] = Math.max(p.buffs[stat] || 0, ctx.t) + minutes * MINUTE;
+      const b = addBuff(p, stat, 1, minutes, ctx.t);
       removeItem(p, id);
-      return `${it.emoji} You used a ${it.name}! ${it.desc.replace(/ for .*/, '')} for *${duration(p.buffs[stat] - ctx.t)}*.`;
+      return `${it.emoji} You used a ${it.name}! ${it.desc.replace(/ for .*/, '')} for *${duration(b.until - ctx.t)}*.`;
+    }
+    if (it.food) {
+      removeItem(p, id);
+      const healed = Math.min(maxHp(p) - p.hp, Math.round(maxHp(p) * (it.food.heal || 0)));
+      p.hp += healed;
+      const lines = [`${it.emoji} You ate a ${it.name}. Delicious!${healed ? ` ❤️ +${healed} HP (${p.hp}/${maxHp(p)})` : ''}`];
+      for (const f of it.food.buffs || []) {
+        const b = addBuff(p, f.stat, f.amount, f.minutes, ctx.t);
+        lines.push(`✨ +${Math.round(b.amount * 100)}% ${STAT_NAMES[f.stat]} for ${duration(b.until - ctx.t)}`);
+      }
+      return lines.join('\n');
     }
     return `🤔 You can't use ${itemLabel(id)} directly.`;
   });

@@ -12,6 +12,7 @@ export const QUEST_TYPES = {
   open: { text: (n) => `Open ${n} chest${n > 1 ? 's' : ''}`, amount: (p, rng) => randInt(rng, 1, 2) },
   feed: { text: () => 'Feed your pet', amount: () => 1, eligible: (p) => p.pets.length > 0 },
   enhance: { text: () => 'Try to enhance your gear', amount: () => 1, eligible: (p) => p.equipped.weapon || p.equipped.armor },
+  cook: { text: (n) => `Cook ${n} meal${n > 1 ? 's' : ''}`, amount: (p, rng) => randInt(rng, 1, 2) },
 };
 
 export const QUESTS_PER_DAY = 3;

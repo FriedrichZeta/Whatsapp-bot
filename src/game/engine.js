@@ -1,7 +1,9 @@
-import { AREAS, ITEMS, WORK, COOLDOWNS, CLASSES, PETS, PET_RARITY, REBIRTH } from './data.js';
+import {
+  AREAS, ITEMS, WORK, COOLDOWNS, CLASSES, PETS, PET_RARITY, REBIRTH, HUNT_EVENT_CHANCE, HUNT_EVENTS, STAT_NAMES,
+} from './data.js';
 import {
   newPlayer, normalize, maxHp, attack, defense, xpToNext, addXp, regen,
-  countOf, addItem, removeItem, die, fighter, rewardMult, activePet, itemStat,
+  countOf, addItem, removeItem, die, fighter, rewardMult, activePet, itemStat, buffAmount,
 } from './player.js';
 import { fight, spawn } from './combat.js';
 import { bar, duration, itemLabel, num, findItem } from './format.js';
@@ -12,6 +14,10 @@ import { registerPets } from './commands/pets.js';
 import { registerLoot } from './commands/loot.js';
 import { registerRaids } from './commands/raids.js';
 import { registerCasino } from './commands/casino.js';
+import { registerGuilds, guildBonus } from './commands/guilds.js';
+import { registerMarket } from './commands/market.js';
+import { registerLottery } from './commands/lottery.js';
+import { registerCooking } from './commands/cooking.js';
 
 const randInt = (rng, min, max) => min + Math.floor(rng() * (max - min + 1));
 const pick = (rng, list) => list[Math.floor(rng() * list.length)];
@@ -64,8 +70,9 @@ export function createGame({ store, prefixes, now = Date.now, rng = Math.random 
    * Returns what was actually given.
    */
   function reward(ctx, { xp = 0, coins = 0 }, { target = ctx.p, track = true } = {}) {
-    const xpGain = Math.round(xp * rewardMult(target, 'xp', ctx.t));
-    const coinGain = Math.round(coins * rewardMult(target, 'coins', ctx.t));
+    const guild = guildBonus(store, target);
+    const xpGain = Math.round(xp * (rewardMult(target, 'xp', ctx.t) + guild));
+    const coinGain = Math.round(coins * (rewardMult(target, 'coins', ctx.t) + guild));
     target.coins += coinGain;
     const gained = addXp(target, xpGain);
     if (track && target === ctx.p && coinGain) ctx.track('coins', coinGain);
@@ -119,9 +126,10 @@ export function createGame({ store, prefixes, now = Date.now, rng = Math.random 
       '*Items & gear*',
       `${x}shop · ${x}buy <item> [amount] · ${x}sell <item> [amount|all] · ${x}use <item>`,
       `${x}recipes · ${x}craft <item> · ${x}equip <item> · ${x}enhance <weapon|armor>`,
+      `${x}cook <food> · ${x}market · ${x}lottery`,
       '',
       '*Hero*',
-      `${x}class (from level 5) · ${x}pets · ${x}hatch · ${x}feed · ${x}rebirth`,
+      `${x}class (from level 5) · ${x}pets · ${x}hatch · ${x}feed · ${x}rebirth · ${x}guild`,
       '',
       '*World*',
       `${x}area [number] · ${x}areas`,
@@ -152,6 +160,8 @@ export function createGame({ store, prefixes, now = Date.now, rng = Math.random 
     const area = areaOf(p.area);
     const w = p.equipped.weapon ? gearLabel(p, p.equipped.weapon) : 'none';
     const a = p.equipped.armor ? gearLabel(p, p.equipped.armor) : 'none';
+    const acc = p.equipped.accessory ? `${itemLabel(p.equipped.accessory)} (${ITEMS[p.equipped.accessory].desc})` : 'none';
+    const guild = p.guild ? store.world?.guilds?.[p.guild] : null;
     const title = p.title ? achievementById(p.title) : null;
     const cls = p.class ? CLASSES[p.class] : null;
     const pet = activePet(p);
@@ -160,6 +170,7 @@ export function createGame({ store, prefixes, now = Date.now, rng = Math.random 
       '',
       `⭐ Level *${p.level}*${p.rebirths ? ` · 🔁 Rebirth ${'⭐'.repeat(p.rebirths)} (+${Math.round(p.rebirths * REBIRTH.bonus * 100)}%)` : ''}`,
       `🎭 Class: ${cls ? `${cls.emoji} *${cls.name}*` : `none (\`${ctx.prefix}class\` at level 5)`}`,
+      ...(guild ? [`🏰 Guild: *${guild.name}* (Lv ${guild.level})`] : []),
       `🐾 Pet: ${pet ? `${PETS[pet.type].emoji} *${pet.name}* (${PET_RARITY[PETS[pet.type].rarity].emoji} Lv ${pet.level})` : 'none'}`,
       `✨ XP ${bar(p.xp, xpToNext(p.level))} ${num(p.xp)}/${num(xpToNext(p.level))}`,
       `❤️ HP ${bar(p.hp, maxHp(p))} ${p.hp}/${maxHp(p)}`,
@@ -169,6 +180,7 @@ export function createGame({ store, prefixes, now = Date.now, rng = Math.random 
       '',
       `Weapon: ${w}`,
       `Armor: ${a}`,
+      `Accessory: ${acc}`,
       '',
       `☠️ Kills ${num(p.stats.kills)} · 💀 Deaths ${num(p.stats.deaths)} · 👑 Bosses ${p.stats.bosses} · 🤺 Duels won ${p.stats.duelsWon}`,
       `🔥 Daily streak ${p.streak.count} · 🏅 Achievements ${p.achievements.length}`,
@@ -177,14 +189,17 @@ export function createGame({ store, prefixes, now = Date.now, rng = Math.random 
 
   def(['inventory', 'inv', 'i', 'bag'], (ctx) => {
     const p = ctx.p;
-    const groups = { consumable: [], box: [], special: [], material: [], weapon: [], armor: [] };
+    const groups = { consumable: [], food: [], box: [], special: [], material: [], weapon: [], armor: [], accessory: [] };
     for (const [id, n] of Object.entries(p.inventory)) {
       if (!ITEMS[id]) continue;
       const gear = ['weapon', 'armor'].includes(ITEMS[id].type);
       groups[ITEMS[id].type].push(gear ? gearLabel(p, id) : itemLabel(id, n));
     }
     const lines = [`🎒 *${p.name}'s inventory* · 💰 ${num(p.coins)} coins`];
-    const titles = { consumable: 'Consumables', box: 'Chests', special: 'Special', material: 'Materials', weapon: 'Weapons', armor: 'Armor' };
+    const titles = {
+      consumable: 'Consumables', food: 'Food', box: 'Chests', special: 'Special', material: 'Materials',
+      weapon: 'Weapons', armor: 'Armor', accessory: 'Accessories',
+    };
     let empty = true;
     for (const [type, list] of Object.entries(groups)) {
       if (!list.length) continue;
@@ -214,8 +229,8 @@ export function createGame({ store, prefixes, now = Date.now, rng = Math.random 
       row('Dungeon', 'dungeon'),
       row('Raid attack', 'raid'),
     ].concat(
-      ['xp', 'luck'].filter((b) => (p.buffs[b] || 0) > t)
-        .map((b) => `✨ ${b === 'xp' ? '📜 Double XP' : '🍀 Double luck'}: ${duration(p.buffs[b] - t)} left`),
+      Object.keys(p.buffs).filter((b) => buffAmount(p, b, t))
+        .map((b) => `✨ +${Math.round(buffAmount(p, b, t) * 100)}% ${STAT_NAMES[b]}: ${duration(p.buffs[b].until - t)} left`),
     ).join('\n');
   });
 
@@ -270,6 +285,7 @@ export function createGame({ store, prefixes, now = Date.now, rng = Math.random 
     }
     ctx.track('kill');
     if (kind === 'adventure') ctx.track('adventure');
+    const event = kind === 'hunt' && rng() < HUNT_EVENT_CHANCE ? huntEvent(ctx) : null;
     const lost = Math.max(0, before - result.hpLeft);
     const lines = [
       header,
@@ -279,8 +295,37 @@ export function createGame({ store, prefixes, now = Date.now, rng = Math.random 
       `✨ +${num(xp)} XP · 💰 +${num(coins)} coins`,
     ];
     if (loot.length) lines.push(`🎁 Loot: ${loot.join(', ')}`);
+    if (event) lines.push('', event);
     if (p.hp < maxHp(p) * 0.3) lines.push('', `⚠️ Low HP! Use \`${ctx.prefix}heal\`.`);
     return lines.join('\n') + levelUpText(p, gained);
+  }
+
+  /** Something unexpected on the way back from a hunt. Returns the text to show. */
+  function huntEvent(ctx) {
+    const p = ctx.p;
+    p.stats.events += 1;
+    const total = Object.values(HUNT_EVENTS).reduce((a, b) => a + b, 0);
+    let roll = rng() * total;
+    const kind = Object.keys(HUNT_EVENTS).find((k) => (roll -= HUNT_EVENTS[k]) < 0) || 'treasure';
+    if (kind === 'treasure') {
+      const { coins } = reward(ctx, { coins: randInt(rng, 20, 50) * p.maxArea });
+      return `💰 *Lucky find!* You spot a buried pouch with ${num(coins)} coins.`;
+    }
+    if (kind === 'chest') {
+      addItem(p, 'common_box', 1);
+      return `📦 *A lost chest!* Someone left a ${itemLabel('common_box')} behind. It's yours now.`;
+    }
+    if (kind === 'spring') {
+      p.hp = maxHp(p);
+      return `⛲ *Healing spring!* You drink from a clear spring and recover all your HP.`;
+    }
+    if (kind === 'trap') {
+      const lost = Math.min(p.hp - 1, Math.round(maxHp(p) * 0.15));
+      p.hp -= lost;
+      return `🪤 *A trap!* You step on a hidden snare and lose ${lost} HP.`;
+    }
+    addItem(p, 'pet_egg', 1);
+    return `🪺 *An abandoned nest!* You find a ${itemLabel('pet_egg')}. Hatch it with \`${ctx.prefix}hatch\`!`;
   }
 
   def(['hunt', 'hu'], (ctx) => {
@@ -482,16 +527,16 @@ export function createGame({ store, prefixes, now = Date.now, rng = Math.random 
 
   def(['recipes', 'recipe', 'crafts'], (ctx) => {
     const lines = ['🔨 *RECIPES*'];
-    for (const type of ['weapon', 'armor']) {
-      lines.push('', type === 'weapon' ? '*Weapons*' : '*Armor*');
+    for (const type of ['weapon', 'armor', 'accessory']) {
+      lines.push('', { weapon: '*Weapons*', armor: '*Armor*', accessory: '*Accessories*' }[type]);
       for (const [id, it] of Object.entries(ITEMS)) {
         if (it.type !== type) continue;
-        const stat = it.atk ? `⚔️ +${itemStat(ctx.p, id)}` : `🛡️ +${itemStat(ctx.p, id)}`;
+        const stat = it.atk ? `⚔️ +${itemStat(ctx.p, id)}` : it.def ? `🛡️ +${itemStat(ctx.p, id)}` : `_${it.desc}_`;
         const owned = countOf(ctx.p, id) ? ' _(owned)_' : '';
         lines.push(`${gearLabel(ctx.p, id)} ${stat}${owned}`, `   ${recipeText(ctx.p, it.recipe)}`);
       }
     }
-    lines.push('', `Craft: \`${ctx.prefix}craft <item>\``);
+    lines.push('', `Craft: \`${ctx.prefix}craft <item>\` · Food recipes: \`${ctx.prefix}cook\``);
     return lines.join('\n');
   });
 
@@ -499,12 +544,14 @@ export function createGame({ store, prefixes, now = Date.now, rng = Math.random 
     const it = ITEMS[id];
     const cur = p.equipped[it.type];
     if (!cur) return true;
+    if (it.type === 'accessory') return false; // accessories do different things, so the player chooses
     return itemStat(p, id) > itemStat(p, cur);
   }
 
   def(['craft', 'make'], (ctx) => {
     const p = ctx.p;
     const id = findItem(ctx.args.join(' '));
+    if (id && ITEMS[id].cook) return commands.cook(ctx);
     if (!id || !ITEMS[id].recipe) return `❓ Unknown recipe. See \`${ctx.prefix}recipes\`.`;
     const it = ITEMS[id];
     if (countOf(p, id)) return `🎒 You already own a ${it.name}.`;
@@ -516,9 +563,12 @@ export function createGame({ store, prefixes, now = Date.now, rng = Math.random 
     addItem(p, id, 1);
     let msg = `🔨 You crafted ${itemLabel(id)}!`;
     if (isBetter(p, id)) {
+      const had = p.equipped[it.type];
       p.equipped[it.type] = id;
-      msg += ` It's better than your current ${it.type}, so you equipped it. ` +
-        `(⚔️ ${attack(p)} · 🛡️ ${defense(p)})`;
+      msg += (had ? ` It's better than your current ${it.type}, so you equipped it.` : ' You equipped it.') +
+        ` (⚔️ ${attack(p)} · 🛡️ ${defense(p)})`;
+    } else if (it.type === 'accessory') {
+      msg += ` Wear it with \`${ctx.prefix}equip ${it.name.toLowerCase()}\`.`;
     }
     return msg;
   });
@@ -526,7 +576,7 @@ export function createGame({ store, prefixes, now = Date.now, rng = Math.random 
   def(['equip', 'eq', 'wear'], (ctx) => {
     const p = ctx.p;
     const id = findItem(ctx.args.join(' '));
-    if (!id || !['weapon', 'armor'].includes(ITEMS[id].type)) return `❓ Usage: \`${ctx.prefix}equip <weapon or armor>\``;
+    if (!id || !['weapon', 'armor', 'accessory'].includes(ITEMS[id].type)) return `❓ Usage: \`${ctx.prefix}equip <weapon, armor or accessory>\``;
     if (!countOf(p, id)) return `🎒 You don't own a ${ITEMS[id].name}. Craft it first.`;
     p.equipped[ITEMS[id].type] = id;
     return `🧰 Equipped ${gearLabel(p, id)}. (⚔️ ${attack(p)} · 🛡️ ${defense(p)})`;
@@ -648,6 +698,10 @@ export function createGame({ store, prefixes, now = Date.now, rng = Math.random 
   registerLoot(helpers);
   registerRaids(helpers);
   registerCasino(helpers);
+  registerGuilds(helpers);
+  registerMarket(helpers);
+  registerCooking(helpers);
+  const lottery = registerLottery(helpers);
 
   // ---------- entry point ----------
 
@@ -682,10 +736,15 @@ export function createGame({ store, prefixes, now = Date.now, rng = Math.random 
     }
     normalize(p);
     regen(p, t);
+    lottery.drawIfDue(t);
     const ctx = { p, t, args: parsed.args, prefix: parsed.prefix, mentions, isNew, chatId: chatId || userId, isGroup, notes: [] };
     ctx.track = (event, n) => track(ctx, event, n);
     const raw = commands[parsed.cmd](ctx);
     const out = typeof raw === 'string' ? { text: raw, mentions: [] } : raw;
+    if (p.inbox.length) {
+      ctx.notes.unshift(`📬 *While you were away:*\n${p.inbox.map((m) => `• ${m}`).join('\n')}`);
+      p.inbox = [];
+    }
     for (const a of checkAchievements(p)) {
       ctx.notes.push(`🏅 *Achievement unlocked:* ${a.emoji} *${a.name}* (${a.desc}) · 💰 +${num(a.coins)}\nShow it on your profile: \`${ctx.prefix}title ${a.name}\``);
     }

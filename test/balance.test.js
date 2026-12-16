@@ -13,6 +13,8 @@ const GEAR = [
   { weapon: 'bone_cleaver', armor: 'bone_plate' },
   { weapon: 'frost_edge', armor: 'frost_guard' },
   { weapon: 'shadow_reaver', armor: 'shadow_aegis' },
+  { weapon: 'magma_blade', armor: 'magma_plate' },
+  { weapon: 'celestial_blade', armor: 'celestial_armor' },
 ];
 
 function hero(level, gear) {

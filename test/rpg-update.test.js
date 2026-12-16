@@ -191,7 +191,7 @@ test('XP scroll doubles XP for a while', () => {
   const p = hero();
   p.inventory.xp_scroll = 1;
   assert.match(say('!use xp scroll').text, /30m/);
-  assert.match(say('!cd').text, /Double XP/);
+  assert.match(say('!cd').text, /\+100% XP/);
   const plain = hero('u2');
   plain.level = p.level;
   p.xp = 0;
@@ -200,7 +200,7 @@ test('XP scroll doubles XP for a while', () => {
   say('!daily', 'u2');
   assert.equal(store.get('u1').xp, 2 * store.get('u2').xp);
   clock.advance(31 * MINUTE);
-  assert.doesNotMatch(say('!cd').text, /Double XP/);
+  assert.doesNotMatch(say('!cd').text, /\+100% XP/);
 });
 
 test('achievements are awarded once, and can be shown as a title', () => {

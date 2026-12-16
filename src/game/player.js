@@ -23,7 +23,11 @@ export function newPlayer(id, name, now) {
 
 /** Fills in fields added by updates, so old saves keep working. */
 export function normalize(p) {
-  p.stats = { kills: 0, deaths: 0, bosses: 0, duelsWon: 0, quests: 0, raids: 0, boxes: 0, hatched: 0, gambleWins: 0, ...p.stats };
+  p.stats = {
+    kills: 0, deaths: 0, bosses: 0, duelsWon: 0, quests: 0, raids: 0, boxes: 0, hatched: 0, gambleWins: 0,
+    cooked: 0, marketSales: 0, lotteryWins: 0, events: 0, ...p.stats,
+  };
+  p.equipped.accessory ??= null;
   p.class ??= null;
   p.pets ??= [];
   p.activePet ??= null;
@@ -32,6 +36,11 @@ export function normalize(p) {
   p.title ??= null;
   p.rebirths ??= 0;
   p.buffs ??= {};
+  for (const [stat, b] of Object.entries(p.buffs)) {
+    if (typeof b === 'number') p.buffs[stat] = { until: b, amount: 1 }; // old format: a double-strength buff
+  }
+  p.inbox ??= [];
+  p.guild ??= null;
   p.streak ??= { count: 0, last: 0 };
   p.quests ??= null;
   return p;
@@ -57,13 +66,31 @@ export function bonus(p, stat) {
   const pet = activePet(p);
   if (pet) b += petBonus(pet, stat);
   if (REBIRTH_STATS.includes(stat)) b += (p.rebirths || 0) * REBIRTH.bonus;
+  const acc = p.equipped?.accessory;
+  if (acc) b += ITEMS[acc].bonus?.[stat] || 0;
   return b;
 }
 
-export const buffActive = (p, stat, now) => (p.buffs?.[stat] || 0) > now;
+/** How strong an active buff is (1 = +100%), or 0. */
+export function buffAmount(p, stat, now) {
+  const b = p.buffs?.[stat];
+  if (!b) return 0;
+  if (typeof b === 'number') return b > now ? 1 : 0;
+  return b.until > now ? b.amount : 0;
+}
 
-/** Multiplier for xp, coins or luck, including buff items (a buff doubles: +100%). */
-export const rewardMult = (p, stat, now) => 1 + bonus(p, stat) + (buffActive(p, stat, now) ? 1 : 0);
+/** Adds a timed buff. The same strength stacks its time; a stronger one replaces a weaker one. */
+export function addBuff(p, stat, amount, minutes, now) {
+  const current = buffAmount(p, stat, now);
+  const ms = minutes * MINUTE;
+  if (current && current === amount) p.buffs[stat].until += ms;
+  else if (current > amount) p.buffs[stat].until = Math.max(p.buffs[stat].until, now + ms);
+  else p.buffs[stat] = { until: now + ms, amount };
+  return p.buffs[stat];
+}
+
+/** Multiplier for xp, coins or luck, including buffs from items and food. */
+export const rewardMult = (p, stat, now) => 1 + bonus(p, stat) + buffAmount(p, stat, now);
 
 /** A weapon or armor's stat, including its enhance level. */
 export function itemStat(p, id) {
@@ -139,4 +166,11 @@ export function die(p) {
   p.hp = maxHp(p);
   p.stats.deaths += 1;
   return { lostCoins, lostXp };
+}
+
+/** Leaves a message the player sees the next time they use a command. */
+export function notify(p, message) {
+  normalize(p);
+  p.inbox.push(message);
+  if (p.inbox.length > 20) p.inbox.shift();
 }

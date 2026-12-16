@@ -3,8 +3,9 @@
 A WhatsApp bot built on [Baileys](https://github.com/WhiskeySockets/Baileys) with:
 
 - **A Discord-style RPG game.** Players hunt monsters, gather materials, craft and enhance gear, beat dungeon
-  bosses to unlock new areas, pick a class, raise pets, do daily quests, open chests, fight raid bosses
-  together, earn achievements, rebirth for permanent power, duel each other and climb the leaderboards.
+  bosses to unlock 7 areas, pick a class, raise pets, do daily quests, open chests, fight raid bosses
+  together, join guilds, trade on a player market, cook, play the lottery, earn achievements, rebirth for
+  permanent power, duel each other and climb the leaderboards.
 - **A downloader** for YouTube (video or audio), Instagram reels, TikTok and many other sites.
 - **A sticker maker**, including WhatsApp's new **stickers with sound** 🔊.
 - **AI chat** with Claude: ask anything, ask about photos, and it remembers the conversation.
@@ -80,7 +81,11 @@ Start any message with `rpg ` or `!`, for example `rpg hunt` or `!hunt`. Any com
 | `open <common\|rare\|epic> [n\|all]` | Open chests |
 | `shop`, `buy <item> [n]`, `sell <item> [n\|all]` | Trade with the shop |
 | `use <item>` | Use a potion, XP Scroll, Lucky Clover, chest or egg |
-| `recipes`, `craft <item>`, `equip <item>` | Make and wear better weapons and armor |
+| `recipes`, `craft <item>`, `equip <item>` | Make and wear weapons, armor and accessories |
+| `cook [food] [n]` | Cook food that heals and gives boosts |
+| `market`, `market sell <item> <n> <price>`, `market buy <#>` | Buy from and sell to other players |
+| `guild`, `guild create/join <name>`, `guild deposit <coins>` | Guilds with a shared bank and member bonuses |
+| `lottery`, `lottery buy <n>` | Daily lottery |
 | `enhance weapon` / `enhance armor` | Make your gear stronger, up to +10 |
 | `class [name]` | See or choose a class (from level 5) |
 | `pets`, `hatch`, `feed [n]`, `pet <n>` | Hatch, feed and pick pets |
@@ -232,8 +237,9 @@ Also called `tictactoe` or `xo`.
 
 ## Game details
 
-**Progression:** 5 areas (Greenmeadow → Whispering Woods → Ashen Caves → Frostpeak → Shadow Citadel).
-Each boss needs a minimum level (5, 10, 15, 20, 25) and is very hard without that area's crafted gear.
+**Progression:** 7 areas (Greenmeadow → Whispering Woods → Ashen Caves → Frostpeak → Shadow Citadel →
+Volcanic Depths → Celestial Spire). Each boss needs a minimum level (5, 10, 15, 20, 25, 30, 35) and is very hard
+without that area's crafted gear. Players who were Champion before areas 6 and 7 were added can unlock them now.
 Monsters drop the materials for the next gear tier. Beat the final boss to earn the 🏆 Champion title.
 
 **Dying** in a hunt or adventure costs your XP toward the next level and 10% of your coins.
@@ -272,10 +278,35 @@ means waiting 10 minutes. One raid per group per hour.
 items and gear (keeping pets, class, achievements and 10% of your coins) for a permanent +10% attack, defense,
 HP, XP and coins. Up to 10 times.
 
+**Accessories** are a third gear slot, crafted from gems: 🧿 Lucky Charm (+25% luck), 💍 Ruby Ring (+8% attack),
+📿 Guardian Amulet (+10% defense, +5% HP), 🎯 Hunter's Ring (+8% crit), 🪬 Sage Amulet (+15% XP), 🧛 Vampire Ring
+(heal 12% of damage) and ❤️‍🔥 Dragon Heart (+10% attack, defense and HP). See them in `recipes`, wear one with `equip`.
+
+**Cooking:** 🍢 Grilled Fish (heals 50%), 🍲 Fish Stew (+50% XP for 30 min), 🥧 Hearty Pie (full heal, +50% coins
+for 30 min) and 🍱 Golden Feast (full heal, double luck and +50% XP for an hour). Eat with `use`.
+
+**Guilds:** level 10+ players found one for 5,000 coins; anyone can join. Members deposit coins into the bank,
+and the leader spends them to level the guild up (up to 10). Each level gives every member +2% XP and coins and
+makes room for 2 more members. The leader can `guild kick @user` and `guild leader @user`. `guild list` ranks them.
+
+**Player market:** `market sell gem 2 400` lists 2 gems at 400 each. Buyers use `market buy <number>`. The seller is
+paid right away, even when offline (the market keeps 5%), and finds a note next time they play. Up to 5 listings
+each; unsold items come back after 7 days.
+
+**Lottery:** tickets are 100 coins (up to 100 a day). 90% of ticket money goes into the pot, and one ticket wins
+at midnight UTC. The more tickets, the better the odds. With no tickets sold, the pot carries over.
+
+**Hunt events:** about 1 hunt in 10 brings a surprise: buried coins, a lost chest, a healing spring, a trap,
+or (rarely) a nest with a pet egg.
+
+**Mailbox:** things that happen while you're away (market sales, lottery wins, guild news) are shown under your
+next command.
+
 **Casino:** `coinflip` (double or nothing) and `slots` (up to 20x). Bets are 10 to 50,000 coins. In the long run
 the house keeps a little.
 
 Existing saves keep working: new fields are filled in automatically the next time a player uses a command.
+Guilds, the market and the lottery are saved in `data/players-world.json`, next to the player saves.
 
 ## Customising
 
@@ -336,8 +367,9 @@ src/
     ffmpeg.js     Finds and runs ffmpeg
     limit.js      Keeps heavy jobs to a few at a time
   game/
-    engine.js     Core commands (hunt, dungeon, shop, craft...) and rewards
-    commands/     Classes & enhancing & rebirth, pets, quests & chests, raids, casino
+    engine.js     Core commands (hunt, dungeon, shop, craft...), rewards and hunt events
+    commands/     Classes & enhancing & rebirth, pets, quests & chests, raids, casino,
+                  guilds, market, lottery, cooking
     quests.js     Daily quest logic
     achievements.js  Achievement list
     data.js       Game content

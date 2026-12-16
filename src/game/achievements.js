@@ -23,6 +23,13 @@ export const ACHIEVEMENTS = [
   { id: 'quester', name: 'Quester', emoji: '📋', desc: 'Finish 10 daily quests', coins: 600, check: (p) => p.stats.quests >= 10 },
   { id: 'raider', name: 'Raider', emoji: '🐲', desc: 'Help defeat a raid boss', coins: 500, check: (p) => p.stats.raids >= 1 },
   { id: 'looter', name: 'Looter', emoji: '📦', desc: 'Open 25 chests', coins: 700, check: (p) => p.stats.boxes >= 25 },
+  { id: 'sky', name: 'Sky Walker', emoji: '☁️', desc: 'Reach the Celestial Spire', coins: 8000, check: (p) => p.maxArea >= 7 },
+  { id: 'guild', name: 'Comrade', emoji: '🏰', desc: 'Join a guild', coins: 300, check: (p) => Boolean(p.guild) },
+  { id: 'merchant', name: 'Merchant', emoji: '🏪', desc: 'Sell something on the market', coins: 300, check: (p) => p.stats.marketSales >= 1 },
+  { id: 'jackpot', name: 'Jackpot', emoji: '🎟️', desc: 'Win the lottery', coins: 500, check: (p) => p.stats.lotteryWins >= 1 },
+  { id: 'chef', name: 'Chef', emoji: '👨‍🍳', desc: 'Cook 20 meals', coins: 600, check: (p) => p.stats.cooked >= 20 },
+  { id: 'stylish', name: 'Stylish', emoji: '💍', desc: 'Wear an accessory', coins: 300, check: (p) => Boolean(p.equipped.accessory) },
+  { id: 'explorer', name: 'Explorer', emoji: '🧭', desc: 'Run into 25 hunt events', coins: 500, check: (p) => p.stats.events >= 25 },
   { id: 'lucky', name: 'High Roller', emoji: '🎰', desc: 'Win 10 casino games', coins: 300, check: (p) => p.stats.gambleWins >= 10 },
 ];
 

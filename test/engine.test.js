@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createGame } from '../src/game/engine.js';
 import { MemoryStore } from '../src/game/storage.js';
 import { maxHp, xpToNext } from '../src/game/player.js';
-import { COOLDOWNS } from '../src/game/data.js';
+import { COOLDOWNS, AREAS } from '../src/game/data.js';
 import { findItem } from '../src/game/format.js';
 
 /** Deterministic random numbers so tests don't flake. */
@@ -112,7 +112,7 @@ test('beating the last boss makes you champion', () => {
   const { say, store } = setup();
   say('!start');
   const p = store.get('u1');
-  Object.assign(p, { level: 60, maxArea: 5, area: 5 });
+  Object.assign(p, { level: 80, maxArea: AREAS.length, area: AREAS.length });
   p.hp = maxHp(p);
   assert.match(say('!dungeon').text, /Champion/);
   assert.equal(p.champion, true);

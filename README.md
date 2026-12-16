@@ -29,18 +29,18 @@ npm install
 npm start
 ```
 
-A QR code appears in the terminal. On the phone that will run the bot, open
-**WhatsApp → Linked devices → Link a device** and scan it. The login is saved in the `auth/`
-folder, so you only scan once.
+The first time, the bot asks for **its own WhatsApp number** (country code, digits only, like `6281234567890`).
+Then it shows an 8-digit pairing code:
 
-**Can't scan the QR code?** For example, if you're running it on the same phone. Set `pairingNumber` in `src/config.js`, or start it like this:
-
-```bash
-PHONE_NUMBER=6281234567890 npm start
+```
+🔑 Pairing code for +6281234567890:  ABCD-1234
 ```
 
-(Use the bot's own number, with country code and digits only.) Then in WhatsApp choose
-**Link a device → Link with phone number instead** and type the code shown.
+On the bot's phone, open **WhatsApp → Linked devices → Link a device → Link with phone number instead**
+and type the code. The login is saved in the `auth/` folder, so you only do this once.
+
+To skip the question, put the number in `src/config.js` (`pairingNumber: '6281234567890'`) or start it like
+`PHONE_NUMBER=6281234567890 npm start`. Prefer a QR code? Set `loginMethod: 'qr'` in `src/config.js`.
 
 ### On a hosting panel (Pterodactyl and similar)
 
@@ -49,10 +49,10 @@ PHONE_NUMBER=6281234567890 npm start
    - in **Startup**, set the Git repo address to this repo and the branch to the one you want, then reinstall, or
    - download the repo as a ZIP from GitHub, upload it in **Files**, and unarchive it so `package.json` sits in the top folder.
 3. In **Startup**, set the main file to `src/index.js`. If there's a field for the start command, use `npm start`.
-4. In **Files**, edit `src/config.js` and set `pairingNumber: '6281234567890'` (the bot's own number,
-   country code, digits only). Panel consoles often show QR codes garbled, and the pairing code avoids that.
-5. Press **Start**. The egg installs packages, and the console prints an 8-digit pairing code.
-   In WhatsApp: **Linked devices → Link a device → Link with phone number instead**, and type the code.
+4. Press **Start**. The console asks for the bot's number: type it (like `6281234567890`) and press Enter.
+   Or, to skip the question, set `pairingNumber: '6281234567890'` in `src/config.js` first.
+5. The console prints an 8-digit pairing code. In WhatsApp: **Linked devices → Link a device →
+   Link with phone number instead**, and type the code.
 6. Wait for `✅ Connected`. From then on the bot restarts and reconnects by itself.
 
 > ⚠️ Baileys is not an official WhatsApp product. WhatsApp can ban numbers that behave like
@@ -270,6 +270,7 @@ command, and a second one counts as the message being replied to:
 ```
 src/
   index.js        WhatsApp connection (Baileys): login, reading messages, sending replies
+  login.js        Pairing-code login helpers (asks for the number, checks it)
   bot.js          Sends each command to the right feature
   cli.js          Terminal version for testing
   config.js       Settings

@@ -20,6 +20,7 @@ import { findFfmpeg } from './features/ffmpeg.js';
 import { AI_MARK, clientFromConfig } from './features/ai.js';
 import { werewolfOptions } from './features/werewolf-setup.js';
 import { tictactoeOptions } from './features/tictactoe.js';
+import { askNumber, cleanNumber, formatCode } from './login.js';
 
 const logger = pino({ level: process.env.LOG_LEVEL || 'silent' });
 const store = new JsonStore(config.dataFile);
@@ -65,8 +66,28 @@ const bot = createBot({
 });
 downloader?.prepare().catch((err) => console.error(`⚠️ Downloader not ready: ${err.message}`));
 
-// Optional: link with an 8-digit pairing code instead of a QR code (set in config.js or PHONE_NUMBER).
-const pairingNumber = String(config.pairingNumber || '').replace(/\D/g, '');
+// Linking: with an 8-digit pairing code by default. The number comes from config.js / PHONE_NUMBER,
+// or is asked for in the console the first time.
+const useQr = String(config.loginMethod).toLowerCase() === 'qr';
+let pairingNumber = null;
+
+async function getPairingNumber() {
+  if (pairingNumber) return pairingNumber;
+  if (config.pairingNumber) {
+    const { number, error } = cleanNumber(config.pairingNumber);
+    if (error) {
+      console.log(`❌ pairingNumber in src/config.js is wrong: ${error}`);
+      process.exit(1);
+    }
+    return (pairingNumber = number);
+  }
+  const typed = await askNumber();
+  if (!typed) {
+    console.log("❌ Couldn't read the number from the console. Put it in src/config.js as pairingNumber: '6281234567890' and start again.");
+    process.exit(1);
+  }
+  return (pairingNumber = typed);
+}
 
 const lastCommandAt = new Map(); // simple anti-spam: one command per user every 1.5s
 const MIME_VIDEO = 'video/mp4';
@@ -113,6 +134,9 @@ function mediaOf(content, download) {
 
 async function start() {
   const { state, saveCreds } = await useMultiFileAuthState(config.authFolder);
+  const needsLink = !state.creds.registered;
+  // Ask for the number before connecting, so the pairing code can be requested right away.
+  if (needsLink && !useQr) await getPairingNumber();
   let version;
   try {
     ({ version } = await fetchLatestBaileysVersion());
@@ -135,15 +159,22 @@ async function start() {
 
   let pairingRequested = false;
   sock.ev.on('connection.update', async ({ connection, lastDisconnect, qr }) => {
-    if (qr) {
-      if (pairingNumber && !pairingRequested) {
-        pairingRequested = true;
-        const code = await sock.requestPairingCode(pairingNumber);
-        console.log(`\n🔑 Pairing code: ${code}`);
-        console.log('On your phone: WhatsApp → Linked devices → Link a device → Link with phone number instead.\n');
-      } else if (!pairingNumber) {
+    if (qr && needsLink) {
+      if (useQr) {
         console.log('\n📱 Scan this QR code: WhatsApp → Linked devices → Link a device\n');
         qrcode.generate(qr, { small: true });
+      } else if (!pairingRequested) {
+        pairingRequested = true;
+        try {
+          const code = await sock.requestPairingCode(pairingNumber);
+          console.log(`\n🔑 Pairing code for +${pairingNumber}:  ${formatCode(code)}\n`);
+          console.log('On the bot\'s phone, open WhatsApp → Linked devices → Link a device');
+          console.log('→ "Link with phone number instead", and type the code.');
+          console.log("If the code stops working, wait: a new one appears here by itself.\n");
+        } catch (err) {
+          pairingRequested = false;
+          console.log(`⚠️ Couldn't get a pairing code (${err.message}). Trying again...`);
+        }
       }
     }
     if (connection === 'open') {

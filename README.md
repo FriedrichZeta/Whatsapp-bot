@@ -7,6 +7,7 @@ A WhatsApp bot built on [Baileys](https://github.com/WhiskeySockets/Baileys) wit
 - **A downloader** for YouTube (video or audio), Instagram reels, TikTok and many other sites.
 - **A sticker maker**, including WhatsApp's new **stickers with sound** 🔊.
 - **AI chat** with Claude: ask anything, ask about photos, and it remembers the conversation.
+- **Werewolf** 🐺, the group party game. Secret roles are sent privately, and the village votes in the group.
 
 ```
 rpg hunt
@@ -171,6 +172,35 @@ Sounds longer than 30 seconds are cut. People on old WhatsApp versions see the s
 Stickers need ffmpeg. `npm install` provides it on Windows, Mac and Linux, including panels.
 On Termux, run `pkg install ffmpeg`. The pack name is set in the `stickers` section of `src/config.js`.
 
+## Werewolf
+
+A social deduction game for groups of 5 to 16 people. Some players are secretly werewolves; everyone else is the village.
+
+| Command | Where | What it does |
+|---|---|---|
+| `ww new` | group | Open a game (you become the host) |
+| `ww join` / `ww leave` | group | Join or leave before it starts |
+| `ww start` | group | The host starts the game and everyone gets a secret role privately |
+| `ww players` | group | Who is alive, and the current phase |
+| `ww stop` | group | The host ends the game |
+| `ww rules` | anywhere | How to play |
+| `vote <number>` / `vote skip` | group | Day vote |
+| `kill <number>` | private chat | 🐺 Werewolves pick a victim |
+| `see <number>` | private chat | 🔮 The Seer learns if a player is a werewolf |
+| `save <number>` | private chat | 💉 The Doctor protects someone (not the same person two nights running) |
+
+**How a round goes.** 🌙 At night (60s) the werewolves, Seer and Doctor send their moves to the bot in private.
+The night ends early once everyone has acted. ☀️ In the morning the bot says who died and what role they had.
+The village then talks and votes (120s). Whoever has the most votes is out, and a tie means nobody is out.
+The village wins when every werewolf is gone. The werewolves win when they equal or outnumber the rest.
+
+Games with 7 or more players have 2 werewolves, and 11 or more have 3. Werewolves see each other's names and picks.
+Winners get 100 RPG coins if they have an RPG hero. Change the timers, minimum players and reward in the
+`werewolf` section of `src/config.js`.
+
+**Tip:** ask everyone to send the bot one private message (like `!help`) before the game starts, so the role
+messages arrive in their normal chats and not in message requests.
+
 ## Game details
 
 **Progression:** 5 areas (Greenmeadow → Whispering Woods → Ashen Caves → Frostpeak → Shadow Citadel).
@@ -182,7 +212,7 @@ HP slowly regenerates over time (2% per minute).
 
 ## Customising
 
-- **`src/config.js`**: command prefixes, pairing number, AI settings, download limits, sticker pack name, the save file location,
+- **`src/config.js`**: command prefixes, pairing number, AI settings, download limits, sticker pack name, Werewolf timers, the save file location,
   which chats the bot answers in, and whether the bot's own number can play.
 - **`src/game/data.js`**: all monsters, bosses, areas, items, prices, recipes and cooldowns.
   Change numbers or add new ones here. No other code changes needed.
@@ -198,6 +228,17 @@ npm run play -- --as alice   # play as a second player (mention with @alice)
 npm test                     # run the tests, including a balance check that every boss is beatable
 ```
 
+In the terminal you are in a pretend group chat. Switch players with `/as <name>`, and start a line with `dm `
+to message the bot privately. That is enough to play a whole game of Werewolf on your own:
+
+```
+!ww new
+/as bob
+!ww join
+...
+dm !kill 2
+```
+
 To attach files in the terminal, start the line with `+path`. The first file counts as sent with the
 command, and a second one counts as the message being replied to:
 
@@ -211,7 +252,7 @@ command, and a second one counts as the message being replied to:
 ```
 src/
   index.js        WhatsApp connection (Baileys): login, reading messages, sending replies
-  bot.js          Sends each command to the game or the downloader
+  bot.js          Sends each command to the right feature
   cli.js          Terminal version for testing
   config.js       Settings
   features/
@@ -219,6 +260,8 @@ src/
     downloader.js yt-dlp setup and downloading
     media.js      Download commands (yt, ytmp3, play, ig, tt, dl)
     stickers.js   Sticker commands (sticker, sa, toimg, take)
+    werewolf.js   The Werewolf game
+    werewolf-setup.js  Werewolf settings and RPG coin rewards
     sticker-maker.js  Image/video/audio → sticker conversions
     ffmpeg.js     Finds and runs ffmpeg
     limit.js      Keeps heavy jobs to a few at a time

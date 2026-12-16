@@ -18,9 +18,19 @@ import { JsonStore } from './game/storage.js';
 import { createDownloader } from './features/downloader.js';
 import { findFfmpeg } from './features/ffmpeg.js';
 import { AI_MARK, clientFromConfig } from './features/ai.js';
+import { werewolfOptions } from './features/werewolf-setup.js';
 
 const logger = pino({ level: process.env.LOG_LEVEL || 'silent' });
-const game = createGame({ store: new JsonStore(config.dataFile), prefixes: config.prefixes });
+const store = new JsonStore(config.dataFile);
+const game = createGame({ store, prefixes: config.prefixes });
+
+// The live connection. Games like Werewolf send messages on their own (timers, private messages),
+// so they need a way to send that keeps working after a reconnect.
+let currentSock = null;
+const sendTo = async (jid, text) => {
+  if (!currentSock) throw new Error('not connected');
+  await currentSock.sendMessage(jid, { text });
+};
 
 const dl = config.downloads;
 const downloader = dl.enabled
@@ -47,6 +57,7 @@ const bot = createBot({
       ffmpeg: () => findFfmpeg(dl.ffmpegPath),
     }
     : null,
+  werewolf: werewolfOptions(config.werewolf, { send: sendTo, store }),
   prefixes: config.prefixes,
   mediaOptions: { maxVideoMB: dl.maxVideoMB, maxConcurrent: dl.maxConcurrent, maxSongMinutes: dl.maxSongMinutes },
 });
@@ -117,6 +128,7 @@ async function start() {
     syncFullHistory: false,
   });
 
+  currentSock = sock;
   sock.ev.on('creds.update', saveCreds);
 
   let pairingRequested = false;

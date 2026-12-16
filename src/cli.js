@@ -7,6 +7,8 @@
 //   +cat.jpg !sticker             -> photo with caption !sticker
 //   +cat.jpg +song.mp3 !sa        -> photo with caption !sa, replying to a song
 // Anything the bot sends back (videos, stickers, images) is saved to downloads/.
+// You are in a group chat by default. Start a line with "dm " to message the bot privately,
+// and switch player with "/as <name>" (handy for trying Werewolf on your own).
 import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
@@ -17,9 +19,11 @@ import { JsonStore } from './game/storage.js';
 import { createDownloader } from './features/downloader.js';
 import { findFfmpeg } from './features/ffmpeg.js';
 import { clientFromConfig } from './features/ai.js';
+import { werewolfOptions } from './features/werewolf-setup.js';
 
 const asIndex = process.argv.indexOf('--as');
-const user = asIndex > -1 ? process.argv[asIndex + 1] : 'you';
+let user = asIndex > -1 ? process.argv[asIndex + 1] : 'you';
+const GROUP = 'group';
 const store = new JsonStore(process.env.RPG_DATA_FILE || 'data/cli-players.json');
 const dl = config.downloads;
 const st = config.stickers;
@@ -30,6 +34,10 @@ const bot = createBot({
   ai: config.ai.enabled
     ? { ...config.ai, client: clientFromConfig(config.ai), ffmpeg: () => findFfmpeg(dl.ffmpegPath) }
     : null,
+  werewolf: werewolfOptions(config.werewolf, {
+    send: async (chatId, text) => console.log(`\n${chatId === GROUP ? '[group]' : `[private to ${chatId}]`}\n${text}\n`),
+    store,
+  }),
   prefixes: config.prefixes,
   mediaOptions: dl,
 });
@@ -79,6 +87,12 @@ rl.on('line', (line) => {
     .then(async () => {
       const files = [];
       let text = line.trim();
+      if (text.startsWith('/as ')) {
+        user = text.slice(4).trim();
+        return console.log(`(now playing as "${user}")`);
+      }
+      const isPrivate = text.startsWith('dm ');
+      if (isPrivate) text = text.slice(3).trim();
       while (text.startsWith('+')) {
         const [token] = text.split(/\s+/);
         files.push(attach(token.slice(1)));
@@ -86,7 +100,8 @@ rl.on('line', (line) => {
       }
       const mentions = (text.match(/@(\S+)/g) || []).map((m) => m.slice(1));
       const attachments = { self: files[0] || null, quoted: files[1] || null };
-      await bot.handle({ userId: user, userName: user, chatId: 'terminal', text, mentions, attachments }, send);
+      const chatId = isPrivate ? user : GROUP;
+      await bot.handle({ userId: user, userName: user, chatId, isGroup: !isPrivate, text, mentions, attachments }, send);
     })
     .catch((err) => console.error(err.message))
     .finally(() => rl.prompt());

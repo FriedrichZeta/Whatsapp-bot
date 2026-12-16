@@ -44,6 +44,16 @@ export const config = {
     maxSeconds: 8,
   },
 
+  // ---------- Werewolf group game ----------
+  werewolf: {
+    enabled: true,
+    nightSeconds: 60,
+    daySeconds: 120,
+    minPlayers: 5,
+    // RPG coins each winner gets (only players who have an RPG hero). 0 = none.
+    rewardCoins: 100,
+  },
+
   // ---------- AI chat (Claude by Anthropic) ----------
   ai: {
     enabled: true,

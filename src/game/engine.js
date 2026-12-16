@@ -57,7 +57,7 @@ export function createGame({ store, prefixes, now = Date.now, rng = Math.random 
 
   // ---------- info ----------
 
-  def(['help', 'h', 'commands'], (ctx) => {
+  def(['help', 'h', 'commands', 'menu'], (ctx) => {
     const x = ctx.prefix;
     return [
       '📜 *RPG COMMANDS*',

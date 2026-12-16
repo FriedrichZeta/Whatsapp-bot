@@ -15,6 +15,25 @@ export const config = {
   // Where the WhatsApp login session is stored (scan the QR code once).
   authFolder: process.env.RPG_AUTH_FOLDER || 'auth',
 
+  // ---------- Downloads (YouTube, Instagram, TikTok...) ----------
+  downloads: {
+    enabled: true,
+    // Biggest file the bot will download, in MB.
+    maxMB: 100,
+    // Videos bigger than this are sent as a document instead of a playable video.
+    maxVideoMB: 64,
+    // Longest song !play will fetch, in minutes.
+    maxSongMinutes: 20,
+    // How many downloads may run at the same time.
+    maxConcurrent: 2,
+    // Optional cookies file (Netscape cookies.txt format). Needed when YouTube says
+    // "Sign in to confirm you're not a bot" or Instagram asks for a login. See README.
+    cookiesFile: 'cookies.txt',
+    // Leave empty to find/download these automatically.
+    ytDlpPath: '',
+    ffmpegPath: '',
+  },
+
   // Let the bot's own number play too (messages you send from the bot's phone).
   allowSelf: true,
 

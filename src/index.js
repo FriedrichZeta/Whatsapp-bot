@@ -1,4 +1,4 @@
-// WhatsApp side of the bot, using Baileys. All game logic is in ./game.
+// WhatsApp side of the bot, using Baileys. Commands are handled in ./bot.js.
 import makeWASocket, {
   Browsers,
   DisconnectReason,
@@ -10,16 +10,42 @@ import makeWASocket, {
 import pino from 'pino';
 import qrcode from 'qrcode-terminal';
 import { config } from './config.js';
+import { createBot } from './bot.js';
 import { createGame } from './game/engine.js';
 import { JsonStore } from './game/storage.js';
+import { createDownloader } from './features/downloader.js';
 
 const logger = pino({ level: process.env.LOG_LEVEL || 'silent' });
 const game = createGame({ store: new JsonStore(config.dataFile), prefixes: config.prefixes });
+
+const dl = config.downloads;
+const downloader = dl.enabled
+  ? createDownloader({ maxMB: dl.maxMB, cookiesFile: dl.cookiesFile, ytDlpPath: dl.ytDlpPath, ffmpegPath: dl.ffmpegPath })
+  : null;
+const bot = createBot({
+  game,
+  downloader,
+  prefixes: config.prefixes,
+  mediaOptions: { maxVideoMB: dl.maxVideoMB, maxConcurrent: dl.maxConcurrent, maxSongMinutes: dl.maxSongMinutes },
+});
+downloader?.prepare().catch((err) => console.error(`⚠️ Downloader not ready: ${err.message}`));
 
 // Optional: link with an 8-digit pairing code instead of a QR code (set in config.js or PHONE_NUMBER).
 const pairingNumber = String(config.pairingNumber || '').replace(/\D/g, '');
 
 const lastCommandAt = new Map(); // simple anti-spam: one command per user every 1.5s
+const MIME_VIDEO = 'video/mp4';
+
+/** Turns a reply from bot.js into a Baileys message. */
+function toWhatsApp(reply) {
+  if (reply.text) return { text: reply.text };
+  if (reply.audio) return { audio: { url: reply.audio }, mimetype: reply.mimetype };
+  if (reply.video && reply.asDocument) {
+    return { document: { url: reply.video }, mimetype: MIME_VIDEO, fileName: reply.fileName, caption: reply.caption };
+  }
+  if (reply.video) return { video: { url: reply.video }, mimetype: MIME_VIDEO, caption: reply.caption };
+  throw new Error(`unknown reply ${JSON.stringify(reply)}`);
+}
 const SPAM_GAP_MS = 1500;
 
 function textOf(message) {
@@ -103,11 +129,8 @@ async function start() {
   sock.ev.on('messages.upsert', async ({ messages, type }) => {
     if (type !== 'notify') return;
     for (const msg of messages) {
-      try {
-        await onMessage(msg);
-      } catch (err) {
-        console.error('Error handling message:', err);
-      }
+      // Not awaited: a slow download must not hold up everyone else's commands.
+      onMessage(msg).catch((err) => console.error('Error handling message:', err));
     }
   });
 
@@ -133,17 +156,10 @@ async function start() {
 
     const now = Date.now();
     if (now - (lastCommandAt.get(userId) || 0) < SPAM_GAP_MS) return;
-
-    const reply = game.handle({
-      userId,
-      userName: msg.pushName || undefined,
-      text,
-      mentions: mentions.filter(Boolean),
-    });
-    if (!reply) return;
     lastCommandAt.set(userId, now);
 
-    await sock.sendMessage(chat, { text: reply.text }, { quoted: msg });
+    const send = (reply) => sock.sendMessage(chat, toWhatsApp(reply), { quoted: msg });
+    await bot.handle({ userId, userName: msg.pushName || undefined, text, mentions: mentions.filter(Boolean) }, send);
   }
 }
 

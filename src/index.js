@@ -17,7 +17,7 @@ import { createGame } from './game/engine.js';
 import { JsonStore } from './game/storage.js';
 import { createDownloader } from './features/downloader.js';
 import { findFfmpeg } from './features/ffmpeg.js';
-import { AI_MARK, clientFromConfig } from './features/ai.js';
+import { AI_MARK, clientFromConfig, keyFileFor } from './features/ai.js';
 import { werewolfOptions } from './features/werewolf-setup.js';
 import { tictactoeOptions } from './features/tictactoe.js';
 import { askNumber, cleanNumber, formatCode } from './login.js';
@@ -62,7 +62,8 @@ const downloader = dl.enabled
 const st = config.stickers;
 const ai = config.ai;
 const aiClient = ai.enabled ? clientFromConfig(ai) : null;
-if (ai.enabled && !aiClient) console.log('⚠️ AI chat has no API key yet: add anthropic-key.txt (see README).');
+if (ai.enabled && !aiClient) console.log(`⚠️ AI chat has no API key yet: add ${keyFileFor(ai)} (see README).`);
+if (aiClient) console.log(`🤖 AI: ${aiClient.provider === 'deepseek' ? `DeepSeek (${aiClient.model})` : `Claude (${ai.model})`}`);
 // Bot-wide data (limits, premium, groups) and the commands in src/plugins/.
 const db = createDb({ file: config.botDataFile });
 const wa = createWa(() => currentSock, toPhoneId);

@@ -1,9 +1,10 @@
-// AI chat with Claude (Anthropic). Each person has their own conversation per chat,
+// AI chat with Claude (Anthropic) or DeepSeek. Each person has their own conversation per chat,
 // so the bot remembers what you said earlier until you reset it or it goes idle.
 import fs from 'node:fs';
 import Anthropic from '@anthropic-ai/sdk';
 import { createLimiter } from './limit.js';
 import { isAnimatedWebp, stickerToImage } from './sticker-maker.js';
+import { createDeepSeekClient } from './deepseek.js';
 
 const COMMANDS = ['ai', 'aireset'];
 const ALIASES = {
@@ -120,7 +121,7 @@ export function createAiChat({
       return send({ text: `${AI_MARK} Ask me something, like: \`!ai explain black holes simply\`` });
     }
     if (!client) {
-      return send({ text: `${AI_MARK} AI chat isn't set up yet. The bot owner needs to add an Anthropic API key (see README).` });
+      return send({ text: `${AI_MARK} AI chat isn't set up yet. The bot owner needs to add an AI API key (see README).` });
     }
     if (overDailyLimit(msg.userId)) {
       return send({ text: `${AI_MARK} You've reached today's limit of ${dailyLimit} questions. Come back tomorrow!` });
@@ -141,17 +142,19 @@ export function createAiChat({
       convo.lastUsed = now();
       msg.typing?.();
       try {
-        const response = await client.beta.messages.create({
+        const params = {
           model,
           max_tokens: 16000,
           system: convo.system,
           messages: convo.messages,
           output_config: { effort },
           cache_control: { type: 'ephemeral' }, // reuse the conversation so far: cheaper and faster
-          // If the model declines for safety reasons, Anthropic retries on a suitable backup model.
-          betas: ['server-side-fallback-2026-07-01'],
-          fallbacks: 'default',
-        });
+        };
+        // Claude: if the model declines for safety reasons, Anthropic retries on a suitable backup model.
+        // DeepSeek has no such option, so it gets the plain request.
+        const response = client.beta?.messages
+          ? await client.beta.messages.create({ ...params, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' })
+          : await client.messages.create(params);
         if (response.stop_reason === 'refusal') {
           convo.messages.pop(); // leave the declined question out of the history
           return send({ text: `${AI_MARK} Sorry, I can't help with that one.` });
@@ -182,16 +185,35 @@ export function createAiChat({
   return { has: (name) => Boolean(resolve(name)), run, helpText };
 }
 
-/** Builds the Claude client from config.ai. Returns null (AI off) when no key is found. */
-export function clientFromConfig(ai, { readFile = (f) => fs.readFileSync(f, 'utf8') } = {}) {
-  let key = (ai.apiKey || '').trim();
-  if (!key && ai.keyFile) {
+/** Reads a key from the setting, or else from the key file. */
+function readKey(apiKey, keyFile, readFile) {
+  let key = (apiKey || '').trim();
+  if (!key && keyFile) {
     try {
-      key = readFile(ai.keyFile).trim();
+      key = readFile(keyFile).trim();
     } catch {
       // no key file
     }
   }
+  return key;
+}
+
+/**
+ * Builds the AI client from config.ai: Claude, or DeepSeek when provider is 'deepseek'.
+ * Returns null (AI off) when no key is found.
+ */
+export function clientFromConfig(ai, { readFile = (f) => fs.readFileSync(f, 'utf8'), fetch } = {}) {
+  if (String(ai.provider || 'claude').toLowerCase() === 'deepseek') {
+    const ds = ai.deepseek || {};
+    const key = readKey(ds.apiKey, ds.keyFile, readFile);
+    return key ? createDeepSeekClient({ apiKey: key, model: ds.model, ...(fetch ? { fetch } : {}) }) : null;
+  }
+  const key = readKey(ai.apiKey, ai.keyFile, readFile);
   if (!key) return null;
   return new Anthropic({ apiKey: key });
+}
+
+/** Which key file the owner should create for the chosen AI. */
+export function keyFileFor(ai) {
+  return String(ai.provider || 'claude').toLowerCase() === 'deepseek' ? ai.deepseek?.keyFile || 'deepseek-key.txt' : ai.keyFile || 'anthropic-key.txt';
 }

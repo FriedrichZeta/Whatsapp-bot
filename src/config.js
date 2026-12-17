@@ -81,9 +81,22 @@ export const config = {
     challengeSeconds: 120,
   },
 
-  // ---------- AI chat (Claude by Anthropic) ----------
+  // ---------- AI chat (Claude by Anthropic, or DeepSeek) ----------
   ai: {
     enabled: true,
+    // Which AI answers: 'deepseek' or 'claude'.
+    // DeepSeek is cheap but can't look at pictures (!ocr, !describe and questions about photos need Claude).
+    provider: process.env.AI_PROVIDER || 'deepseek',
+    deepseek: {
+      // Your DeepSeek API key. Get one at https://platform.deepseek.com → API keys.
+      // Easiest: put the key alone in a file called deepseek-key.txt in the bot's main folder
+      // (it is git-ignored). Or set the DEEPSEEK_API_KEY environment variable.
+      apiKey: process.env.DEEPSEEK_API_KEY || '',
+      keyFile: 'deepseek-key.txt',
+      // 'deepseek-chat' answers fast. 'deepseek-reasoner' thinks first: smarter, slower, costs more.
+      model: 'deepseek-chat',
+    },
+    // ---- Claude settings (used when provider is 'claude') ----
     // Your Anthropic API key. Get one at https://console.anthropic.com → API keys.
     // Easiest: put the key alone in a file called anthropic-key.txt in the bot's main folder
     // (it is git-ignored). Or set the ANTHROPIC_API_KEY environment variable.

@@ -36,6 +36,7 @@ export async function imageBlock(ctx, media) {
 
 function errorText(err) {
   if (err instanceof AiError) return err.message;
+  if (err.userMessage) return err.userMessage; // e.g. DeepSeek problems
   if (err instanceof Anthropic.AuthenticationError) return 'The AI key is wrong. The bot owner needs to fix it.';
   if (err instanceof Anthropic.PermissionDeniedError) return "The AI account isn't allowed to do this. The bot owner should check it.";
   if (err instanceof Anthropic.RateLimitError) return "I'm getting too many requests right now. Try again in a minute.";
@@ -88,7 +89,7 @@ export async function askAi(ctx, { task, content, maxTokens = 16000 }) {
     if (response.stop_reason === 'max_tokens') text += '\n\n_(cut off)_';
     return text;
   } catch (err) {
-    if (!(err instanceof Anthropic.RateLimitError) && !(err instanceof AiError)) {
+    if (!(err instanceof Anthropic.RateLimitError) && !(err instanceof AiError) && !err.userMessage) {
       console.error(`AI tool !${ctx.command} failed:`, err?.message || err);
     }
     await ctx.reply(`${AI_MARK} ${errorText(err)}`);

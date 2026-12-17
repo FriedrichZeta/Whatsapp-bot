@@ -13,3 +13,5 @@ downloads/
 anthropic-key.txt
 # Temporary working copies made by Claude Code agents
 .claude/worktrees/
+# DeepSeek API key for AI chat: private, never commit
+deepseek-key.txt

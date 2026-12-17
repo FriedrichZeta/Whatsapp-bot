@@ -8,7 +8,7 @@ A WhatsApp bot built on [Baileys](https://github.com/WhiskeySockets/Baileys) wit
   permanent power, duel each other and climb the leaderboards.
 - **A downloader** for YouTube (video or audio), Instagram reels, TikTok and many other sites.
 - **A sticker maker**, including WhatsApp's new **stickers with sound** 🔊.
-- **AI chat** with Claude: ask anything, ask about photos, and it remembers the conversation.
+- **AI chat** with DeepSeek or Claude: ask anything (photos too, with Claude), and it remembers the conversation.
 - **Werewolf** 🐺, the group party game. Secret roles are sent privately, and the village votes in the group.
 - **Tic Tac Toe** ⭕ against a friend (with optional RPG coin bets) or against the bot.
 - **200+ more commands** in 12 menus (`!menu`): group admin tools (welcome, antilink, warns, tagall...),
@@ -197,27 +197,44 @@ Only download content you have the right to use. To turn downloads off, set `dow
 
 | How | What happens |
 |---|---|
-| `ai <question>` (or `ask`) | Claude answers, and remembers the conversation |
-| `ai <question>` on a photo | Send a photo with that caption, or reply to a photo or sticker, to ask about it |
+| `ai <question>` (or `ask`) | The AI answers, and remembers the conversation |
+| `ai <question>` on a photo | Send a photo with that caption, or reply to a photo or sticker, to ask about it (Claude only) |
 | Reply to a 🤖 answer | Keeps the conversation going, no command needed |
 | @mention the bot in a group | Asks the AI (turn off with `answerMentions`) |
 | `aireset` | Forget the conversation and start over |
 
 Each person has their own conversation in each chat. It starts fresh after 40 messages or an hour of silence.
 
-**Setting it up.** AI chat uses Claude through Anthropic's API, which is paid per use:
+**Setting it up.** The bot can use **DeepSeek** (the default: cheap) or **Claude** (can also look at photos).
+Choose with `provider` in the `ai` section of `src/config.js`. Both are paid per use.
+
+*DeepSeek* (`provider: 'deepseek'`):
+
+1. Create an account at [platform.deepseek.com](https://platform.deepseek.com), top up a little balance, and
+   create an **API key**.
+2. Make a file named `deepseek-key.txt` in the bot's main folder (next to `package.json`) containing only the key.
+   On a panel, use **Files → New File**. You can also set the `DEEPSEEK_API_KEY` environment variable instead.
+3. Restart the bot. The console says `🤖 AI: DeepSeek (deepseek-chat)` when the key was found.
+
+DeepSeek can't look at pictures, so with DeepSeek, questions about photos, `!ocr` and `!describe` reply that
+they need Claude. Everything else (`!ai`, `!translate`, `!summarize`, `!grammar`, `!explain`) works.
+`deepseek.model` can be `deepseek-chat` (fast) or `deepseek-reasoner` (thinks first: smarter, slower).
+
+*Claude* (`provider: 'claude'`):
 
 1. Create an account at [console.anthropic.com](https://console.anthropic.com), add credit, and create an **API key**.
-2. Make a file named `anthropic-key.txt` in the bot's main folder (next to `package.json`) containing only the key.
-   On a panel, use **Files → New File**. You can also set the `ANTHROPIC_API_KEY` environment variable instead.
+2. Make a file named `anthropic-key.txt` in the bot's main folder containing only the key
+   (or set the `ANTHROPIC_API_KEY` environment variable).
 3. Restart the bot.
 
-Keep the key private: anyone with it can spend your credit. `anthropic-key.txt` is already in `.gitignore`.
+Keep keys private: anyone with one can spend your credit. Never paste a key into `src/config.js` if the code is
+on a public GitHub. Both key files are already in `.gitignore`, so they never get uploaded.
 
 **Settings** are in the `ai` section of `src/config.js`:
 
-- `model`: which Claude answers. Default `claude-opus-5-5`. `claude-sonnet-5-5` and `claude-haiku-5-5` are cheaper.
-- `effort`: how hard it thinks. `low` is quick and fine for chat.
+- `provider`: `'deepseek'` or `'claude'` (or the `AI_PROVIDER` environment variable).
+- `model`: which Claude answers (Claude only). Default `claude-opus-5-5`. `claude-sonnet-5-5` and `claude-haiku-5-5` are cheaper.
+- `effort`: how hard Claude thinks. `low` is quick and fine for chat.
 - `dailyLimit`: questions per person per day (default 50). This protects your bill.
 - `chatInPrivate`: set to `true` to reply to every message in private chats, no `!ai` needed.
 - `answerMentions`: answer when someone @mentions the bot in a group.
@@ -451,7 +468,8 @@ src/
   plugins/        All the menu commands: group-*, games-*, tools-*, audio-*, ai-*, fun-*,
                   internet-*, download-*, main-*, owner-* (lib/ = helpers, data/ = question banks)
   features/
-    ai.js         AI chat with Claude
+    ai.js         AI chat (Claude or DeepSeek)
+    deepseek.js   Lets the AI features use DeepSeek
     downloader.js yt-dlp setup and downloading
     media.js      Download commands (yt, ytmp3, play, ig, tt, dl)
     stickers.js   Sticker commands (sticker, sa, toimg, take)
